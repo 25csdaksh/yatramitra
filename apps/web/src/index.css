@@ -1,0 +1,60 @@
+@import "tailwindcss";
+@import "leaflet/dist/leaflet.css";
+
+@theme {
+  --color-forest: #123B2A;
+  --color-forest-light: #1B523B;
+  --color-forest-dark: #0B261B;
+  --color-cream: #F8F2E8;
+  --color-cream-dark: #EDE3D2;
+  --color-gold: #D99B39;
+  --color-gold-dark: #B97E22;
+  --color-ink: #20251F;
+  --color-ink-muted: #555D53;
+  --color-surface: #FFFFFF;
+  --color-muted: #F5F6F2;
+  --color-border: #E5E8E1;
+
+  --font-heading: "Outfit", system-ui, sans-serif;
+  --font-sans: "Plus Jakarta Sans", system-ui, sans-serif;
+}
+
+@layer base {
+  html {
+    font-family: var(--font-sans);
+    color: var(--color-ink);
+    background-color: var(--color-muted);
+    scroll-behavior: smooth;
+  }
+
+  h1, h2, h3, h4, h5, h6 {
+    font-family: var(--font-heading);
+    letter-spacing: -0.015em;
+  }
+
+  button, a, select, input, textarea {
+    outline-color: #D99B39;
+  }
+}
+
+.ym-container {
+  max-width: 1280px;
+  margin-left: auto;
+  margin-right: auto;
+  padding-left: 1rem;
+  padding-right: 1rem;
+}
+
+@media (min-width: 640px) {
+  .ym-container {
+    padding-left: 1.5rem;
+    padding-right: 1.5rem;
+  }
+}
+
+@media (min-width: 1024px) {
+  .ym-container {
+    padding-left: 2rem;
+    padding-right: 2rem;
+  }
+}

@@ -1,0 +1,39 @@
+{
+  "name": "yatra-mitra",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Yatra Mitra — Your Journey. Your Budget. Your Way. Complete travel booking platform monorepo.",
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "engines": {
+    "node": ">=22.0.0",
+    "npm": ">=10.0.0"
+  },
+  "scripts": {
+    "dev": "concurrently -n api,web -c green,amber \"npm run dev -w @yatra-mitra/api\" \"npm run dev -w @yatra-mitra/web\"",
+    "dev:api": "npm run dev -w @yatra-mitra/api",
+    "dev:web": "npm run dev -w @yatra-mitra/web",
+    "build": "npm run build -w @yatra-mitra/shared && npm run build -w @yatra-mitra/api && npm run build -w @yatra-mitra/web",
+    "build:shared": "npm run build -w @yatra-mitra/shared",
+    "build:api": "npm run build -w @yatra-mitra/api",
+    "build:web": "npm run build -w @yatra-mitra/web",
+    "typecheck": "npm run build -w @yatra-mitra/shared && npm run typecheck -w @yatra-mitra/api && npm run typecheck -w @yatra-mitra/web",
+    "lint": "eslint apps/api/src apps/web/src packages/shared/src",
+    "test": "npm run build -w @yatra-mitra/shared && npm run test -w @yatra-mitra/api && npm run test -w @yatra-mitra/web",
+    "test:api": "npm run test -w @yatra-mitra/api",
+    "test:web": "npm run test -w @yatra-mitra/web",
+    "seed": "npm run seed -w @yatra-mitra/api"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.21.0",
+    "concurrently": "^9.1.2",
+    "eslint": "^9.21.0",
+    "eslint-plugin-react-hooks": "^5.1.0",
+    "eslint-plugin-react-refresh": "^0.4.19",
+    "globals": "^16.0.0",
+    "typescript": "^5.8.2",
+    "typescript-eslint": "^8.26.0"
+  }
+}
