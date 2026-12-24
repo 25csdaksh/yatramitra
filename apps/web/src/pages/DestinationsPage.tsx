@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import {
@@ -23,6 +23,10 @@ import { Alert, Badge, Button, Card, EmptyState, Input, Select, Skeleton } from 
 
 export function DestinationsPage() {
   const [searchParams, setSearchParams] = useSearchParams();
+  const latestParamsRef = useRef(searchParams);
+  useEffect(() => {
+    latestParamsRef.current = searchParams;
+  }, [searchParams]);
   const [searchInput, setSearchInput] = useState(searchParams.get('search') ?? '');
   const debouncedSearch = useDebounce(searchInput, 350);
 
@@ -59,12 +63,11 @@ export function DestinationsPage() {
   });
 
   const updateParam = (key: string, val: string) => {
-    setSearchParams((prev) => {
-      const next = new URLSearchParams(prev);
-      if (val) next.set(key, val);
-      else next.delete(key);
-      return next;
-    });
+    const next = new URLSearchParams(latestParamsRef.current);
+    if (val) next.set(key, val);
+    else next.delete(key);
+    latestParamsRef.current = next;
+    setSearchParams(next);
   };
 
   return (
