@@ -30,10 +30,12 @@ test.describe('Destinations Discovery E2E', () => {
     // Debounced search
     await destinationsPage.filterByRegion('');
     await destinationsPage.search('Udaipur');
+    await expect(page).toHaveURL(/search=Udaipur/);
+    await expect(page.locator('main a')).toHaveCount(1);
     await expect(page.getByRole('heading', { name: 'Udaipur' })).toBeVisible();
 
     // Open detail page
-    await page.getByRole('link', { name: /Udaipur/i }).first().click();
+    await page.locator('main').getByRole('link', { name: /Udaipur/i }).first().click();
     await expect(page).toHaveURL(/\/destinations\/udaipur/);
     await expect(page.getByRole('heading', { name: 'Udaipur' })).toBeVisible();
     await expect(page.getByText(/Destination & Stay Gallery/i)).toBeVisible();
