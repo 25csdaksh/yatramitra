@@ -3,6 +3,8 @@ import { useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import {
   AlertTriangle,
+  ArrowLeft,
+  ArrowRight,
   CheckCircle2,
   Download,
   Edit3,
@@ -53,10 +55,41 @@ interface TripRecord {
 
 const CHART_COLORS = ['#123B2A', '#D99B39', '#2E6A4E', '#8F6A24', '#6E8F7E', '#C4B395'];
 
+const STEP_LABELS = [
+  'Starting Location',
+  'Destination Preference',
+  'Dates & Duration',
+  'Travellers',
+  'Budget (INR)',
+  'Travel Style',
+  'Transport',
+  'Accommodation',
+  'Food Preference',
+  'Activities',
+] as const;
+
+const POPULAR_CITIES = ['Ahmedabad', 'Mumbai', 'New Delhi', 'Bengaluru', 'Pune', 'Jaipur', 'Kochi', 'Surat'];
+const QUICK_DESTINATIONS = ['Goa', 'Manali', 'Kashmir', 'Jaipur', 'Kerala', 'Udaipur', 'Munnar', 'Rishikesh', 'Ladakh', 'Varanasi'];
+const ACTIVITY_OPTIONS = [
+  'Beaches & Coast',
+  'Heritage & Forts',
+  'Mountain Trails',
+  'Local Street Food',
+  'River Rafting',
+  'Wildlife Safari',
+  'Temples & Ghats',
+  'Artisan Markets',
+  'Photography',
+  'Wellness & Yoga',
+];
+
 export default function TripPlannerPage() {
   const { isAuthenticated } = useAuth();
   const [sp] = useSearchParams();
   const tripIdParam = sp.get('tripId');
+
+  const [step, setStep] = useState(1);
+  const [stepError, setStepError] = useState('');
 
   const [startingCity, setStartingCity] = useState('Ahmedabad');
   const [destination, setDestination] = useState(sp.get('destination') ?? 'Goa');
@@ -69,7 +102,7 @@ export default function TripPlannerPage() {
   const [transportPreference, setTransportPreference] = useState('train');
   const [accommodationPreference, setAccommodationPreference] = useState('budget_hotel');
   const [foodPreference, setFoodPreference] = useState('pure_vegetarian');
-  const [activitiesInput, setActivitiesInput] = useState('sightseeing, local food');
+  const [selectedActivities, setSelectedActivities] = useState<string[]>(['Local Street Food', 'Heritage & Forts']);
 
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -77,7 +110,6 @@ export default function TripPlannerPage() {
   const [trip, setTrip] = useState<TripRecord | null>(null);
   const [itineraryDays, setItineraryDays] = useState<ItineraryDayDTO[]>([]);
   const [isSaved, setIsSaved] = useState(false);
-
   const [editingDay, setEditingDay] = useState<ItineraryDayDTO | null>(null);
 
   const { data: savedTripResp } = useQuery({
@@ -94,8 +126,39 @@ export default function TripPlannerPage() {
     }
   }, [savedTripResp]);
 
-  const handleGenerate = async (e?: React.FormEvent) => {
-    e?.preventDefault();
+  const validateCurrentStep = (): boolean => {
+    setStepError('');
+    if (step === 1 && startingCity.trim().length < 2) {
+      setStepError('Please enter a valid starting city.');
+      return false;
+    }
+    if (step === 3 && (!startDate || days < 1 || days > 21)) {
+      setStepError('Choose a valid start date and duration between 1 and 21 days.');
+      return false;
+    }
+    if (step === 4 && (travellers < 1 || travellers > 20)) {
+      setStepError('Traveller count must be between 1 and 20.');
+      return false;
+    }
+    if (step === 5 && totalBudgetRupees < 2000) {
+      setStepError('Minimum planner budget is ₹2,000.');
+      return false;
+    }
+    return true;
+  };
+
+  const handleNext = () => {
+    if (!validateCurrentStep()) return;
+    setStep((s) => Math.min(10, s + 1));
+  };
+
+  const handleBack = () => {
+    setStepError('');
+    setStep((s) => Math.max(1, s - 1));
+  };
+
+  const handleGenerate = async () => {
+    if (!validateCurrentStep()) return;
     setBusy(true);
     setError('');
     setNotice('');
@@ -105,8 +168,8 @@ export default function TripPlannerPage() {
         {
           method: 'POST',
           body: JSON.stringify({
-            startingCity,
-            destination: destination || undefined,
+            startingCity: startingCity.trim(),
+            destination: destination.trim() || undefined,
             scope,
             startDate,
             days,
@@ -116,7 +179,7 @@ export default function TripPlannerPage() {
             transportPreference,
             accommodationPreference,
             foodPreference,
-            activitiesPreference: activitiesInput.split(',').map((s) => s.trim()).filter(Boolean),
+            activitiesPreference: selectedActivities,
           }),
         }
       );
@@ -144,7 +207,7 @@ export default function TripPlannerPage() {
             body: JSON.stringify({
               startingCity, destination: cleanName, scope, startDate, days, travellers,
               totalBudgetRupees, travelStyle, transportPreference, accommodationPreference, foodPreference,
-              activitiesPreference: [],
+              activitiesPreference: selectedActivities,
             }),
           }
         );
@@ -209,94 +272,248 @@ export default function TripPlannerPage() {
   return (
     <div className="ym-container py-8 space-y-8">
       <div className="space-y-1.5">
-        <Badge tone="gold"><Sparkles className="h-3.5 w-3.5" /> AI Smart Trip Planner</Badge>
-        <h1 className="font-heading text-3xl sm:text-4xl font-bold text-forest">Build a Realistic INR Trip Plan</h1>
-        <p className="text-sm text-ink-muted">Provider-independent engine with a transparent rule-based fallback — zero fabricated live prices or weather.</p>
+        <Badge tone="gold"><Sparkles className="h-3.5 w-3.5" /> 10-Step Guided AI Trip Planner</Badge>
+        <h1 className="font-heading text-3xl sm:text-4xl font-bold text-forest">Plan Your Journey Around Your Real Budget</h1>
+        <p className="text-sm text-ink-muted">Provider-independent planner with a transparent rule-based fallback — no fabricated live prices or weather.</p>
       </div>
 
       <div className="grid gap-8 lg:grid-cols-12">
-        {/* Form Panel */}
-        <Card className="lg:col-span-4 p-6 h-fit">
-          <form onSubmit={handleGenerate} className="space-y-4">
-            <Field label="Starting City">
-              <Input value={startingCity} onChange={(e) => setStartingCity(e.target.value)} required />
-            </Field>
-            <Field label="Destination (or leave blank to recommend)">
-              <Input value={destination} onChange={(e) => setDestination(e.target.value)} placeholder="Goa, Manali, Udaipur, Munnar..." />
-            </Field>
-            <div className="grid grid-cols-2 gap-3">
-              <Field label="Scope">
-                <Select value={scope} onChange={(e) => setScope(e.target.value as 'domestic' | 'international')}>
-                  <option value="domestic">Domestic (India)</option>
-                  <option value="international">International (Est.)</option>
-                </Select>
-              </Field>
-              <Field label="Start Date">
-                <Input type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} required />
-              </Field>
+        {/* 10-Step Guided Wizard */}
+        <Card className="lg:col-span-5 p-6 space-y-5 h-fit">
+          {/* Progress Header */}
+          <div className="space-y-2">
+            <div className="flex items-center justify-between text-xs font-semibold">
+              <span className="text-forest uppercase tracking-wider">Step {step} of 10</span>
+              <span className="text-gold-dark">{STEP_LABELS[step - 1]}</span>
             </div>
-            <div className="grid grid-cols-2 gap-3">
-              <Field label="Days">
-                <Input type="number" min={1} max={21} value={days} onChange={(e) => setDays(Math.max(1, Number(e.target.value)))} />
-              </Field>
-              <Field label="Travellers">
-                <Input type="number" min={1} max={20} value={travellers} onChange={(e) => setTravellers(Math.max(1, Number(e.target.value)))} />
-              </Field>
+            <div className="h-2 rounded-full bg-muted overflow-hidden" role="progressbar" aria-valuenow={step} aria-valuemin={1} aria-valuemax={10}>
+              <div className="h-full bg-forest transition-all duration-300" style={{ width: `${step * 10}%` }} />
             </div>
-            <Field label="Total Budget (INR ₹)" hint="Includes transport, stay, food, local travel & safety buffer">
-              <Input type="number" min={2000} step={500} value={totalBudgetRupees} onChange={(e) => setTotalBudgetRupees(Number(e.target.value))} />
-            </Field>
-            <div className="grid grid-cols-2 gap-3">
-              <Field label="Travel Style">
-                <Select value={travelStyle} onChange={(e) => setTravelStyle(e.target.value)}>
-                  {TRAVEL_STYLES.map((s) => <option key={s} value={s}>{s}</option>)}
-                </Select>
-              </Field>
-              <Field label="Transport">
-                <Select value={transportPreference} onChange={(e) => setTransportPreference(e.target.value)}>
-                  {TRANSPORT_PREFERENCES.map((t) => <option key={t} value={t}>{t}</option>)}
-                </Select>
-              </Field>
+            {/* Quick-jump dots */}
+            <div className="flex flex-wrap gap-1 pt-1">
+              {STEP_LABELS.map((lbl, idx) => (
+                <button
+                  key={lbl}
+                  type="button"
+                  title={lbl}
+                  onClick={() => { setStepError(''); setStep(idx + 1); }}
+                  className={`h-6 px-2 rounded-md text-[11px] font-semibold cursor-pointer transition ${
+                    step === idx + 1 ? 'bg-forest text-white' : idx + 1 < step ? 'bg-cream text-forest' : 'bg-muted text-ink-muted'
+                  }`}
+                >
+                  {idx + 1}
+                </button>
+              ))}
             </div>
-            <div className="grid grid-cols-2 gap-3">
-              <Field label="Stay Type">
-                <Select value={accommodationPreference} onChange={(e) => setAccommodationPreference(e.target.value)}>
-                  {ACCOMMODATION_PREFERENCES.map((a) => <option key={a} value={a}>{a.replace('_', ' ')}</option>)}
-                </Select>
-              </Field>
-              <Field label="Food Preference">
-                <Select value={foodPreference} onChange={(e) => setFoodPreference(e.target.value)}>
-                  {FOOD_PREFERENCES.map((f) => <option key={f} value={f}>{f.replace('_', ' ')}</option>)}
-                </Select>
-              </Field>
-            </div>
-            <Field label="Preferred Activities">
-              <Input value={activitiesInput} onChange={(e) => setActivitiesInput(e.target.value)} placeholder="beaches, heritage, trekking..." />
-            </Field>
-            <Button type="submit" variant="accent" size="lg" className="w-full" loading={busy}>
-              <Sparkles className="h-4 w-4" /> Generate Smart Plan
+          </div>
+
+          {stepError && <Alert tone="error">{stepError}</Alert>}
+
+          {/* Step Body */}
+          <div className="min-h-[190px] space-y-4">
+            {step === 1 && (
+              <>
+                <Field label="1. Where are you starting from?">
+                  <Input value={startingCity} onChange={(e) => setStartingCity(e.target.value)} placeholder="e.g. Ahmedabad, Mumbai, Delhi" />
+                </Field>
+                <div className="flex flex-wrap gap-1.5">
+                  {POPULAR_CITIES.map((c) => (
+                    <button key={c} type="button" onClick={() => setStartingCity(c)} className={`px-3 py-1 rounded-full text-xs border cursor-pointer ${startingCity === c ? 'bg-forest text-white border-forest' : 'bg-white border-border text-ink-muted'}`}>
+                      {c}
+                    </button>
+                  ))}
+                </div>
+              </>
+            )}
+
+            {step === 2 && (
+              <>
+                <Field label="2. Preferred Destination" hint="Leave blank to let Yatra Mitra recommend one inside your budget.">
+                  <Input value={destination} onChange={(e) => setDestination(e.target.value)} placeholder="Goa, Manali, Udaipur, Munnar..." />
+                </Field>
+                <div className="flex flex-wrap gap-1.5">
+                  <button type="button" onClick={() => setDestination('')} className={`px-3 py-1 rounded-full text-xs border cursor-pointer ${destination === '' ? 'bg-gold text-forest-dark border-gold font-semibold' : 'bg-white border-border text-ink-muted'}`}>
+                    Recommend for me
+                  </button>
+                  {QUICK_DESTINATIONS.map((d) => (
+                    <button key={d} type="button" onClick={() => setDestination(d)} className={`px-3 py-1 rounded-full text-xs border cursor-pointer ${destination === d ? 'bg-forest text-white border-forest' : 'bg-white border-border text-ink-muted'}`}>
+                      {d}
+                    </button>
+                  ))}
+                </div>
+                <Field label="Scope">
+                  <Select value={scope} onChange={(e) => setScope(e.target.value as 'domestic' | 'international')}>
+                    <option value="domestic">Domestic (India)</option>
+                    <option value="international">International (Illustrative)</option>
+                  </Select>
+                </Field>
+              </>
+            )}
+
+            {step === 3 && (
+              <div className="grid gap-4 sm:grid-cols-2">
+                <Field label="3. Travel Start Date">
+                  <Input type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} />
+                </Field>
+                <Field label="Duration (Days)" hint="1 to 21 days">
+                  <Input type="number" min={1} max={21} value={days} onChange={(e) => setDays(Math.max(1, Number(e.target.value) || 1))} />
+                </Field>
+              </div>
+            )}
+
+            {step === 4 && (
+              <>
+                <Field label="4. Number of Travellers">
+                  <Input type="number" min={1} max={20} value={travellers} onChange={(e) => setTravellers(Math.max(1, Number(e.target.value) || 1))} />
+                </Field>
+                <div className="flex flex-wrap gap-2">
+                  {[1, 2, 4, 6].map((n) => (
+                    <button key={n} type="button" onClick={() => setTravellers(n)} className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold border cursor-pointer ${travellers === n ? 'bg-forest text-white border-forest' : 'bg-white border-border'}`}>
+                      {n === 1 ? 'Solo (1)' : n === 2 ? 'Couple (2)' : n === 4 ? 'Family (4)' : 'Group (6)'}
+                    </button>
+                  ))}
+                </div>
+              </>
+            )}
+
+            {step === 5 && (
+              <>
+                <Field label="5. Total Trip Budget (INR ₹)" hint={`Approx. ₹${Math.round(totalBudgetRupees / Math.max(1, travellers * days)).toLocaleString('en-IN')} per person / day`}>
+                  <Input type="number" min={2000} step={500} value={totalBudgetRupees} onChange={(e) => setTotalBudgetRupees(Number(e.target.value))} />
+                </Field>
+                <div className="flex flex-wrap gap-2">
+                  {[8000, 15000, 25000, 45000, 75000].map((amt) => (
+                    <button key={amt} type="button" onClick={() => setTotalBudgetRupees(amt)} className={`px-3 py-1.5 rounded-xl text-xs font-semibold border cursor-pointer ${totalBudgetRupees === amt ? 'bg-forest text-white border-forest' : 'bg-white border-border'}`}>
+                      ₹{amt.toLocaleString('en-IN')}
+                    </button>
+                  ))}
+                </div>
+              </>
+            )}
+
+            {step === 6 && (
+              <div className="space-y-2">
+                <span className="block text-xs font-semibold text-ink uppercase">6. Choose Travel Style</span>
+                <div className="grid grid-cols-3 gap-2">
+                  {TRAVEL_STYLES.map((s) => (
+                    <button key={s} type="button" onClick={() => setTravelStyle(s)} className={`px-3 py-2.5 rounded-xl text-xs font-semibold capitalize border cursor-pointer ${travelStyle === s ? 'bg-forest text-white border-forest' : 'bg-white border-border text-ink'}`}>
+                      {s}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {step === 7 && (
+              <div className="space-y-2">
+                <span className="block text-xs font-semibold text-ink uppercase">7. Transport Preference</span>
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                  {TRANSPORT_PREFERENCES.map((tp) => (
+                    <button key={tp} type="button" onClick={() => setTransportPreference(tp)} className={`px-3 py-2.5 rounded-xl text-xs font-semibold capitalize border cursor-pointer ${transportPreference === tp ? 'bg-forest text-white border-forest' : 'bg-white border-border text-ink'}`}>
+                      {tp}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {step === 8 && (
+              <div className="space-y-2">
+                <span className="block text-xs font-semibold text-ink uppercase">8. Accommodation Preference</span>
+                <div className="grid grid-cols-2 gap-2">
+                  {ACCOMMODATION_PREFERENCES.map((ap) => (
+                    <button key={ap} type="button" onClick={() => setAccommodationPreference(ap)} className={`px-3 py-2.5 rounded-xl text-xs font-semibold capitalize border cursor-pointer ${accommodationPreference === ap ? 'bg-forest text-white border-forest' : 'bg-white border-border text-ink'}`}>
+                      {ap.replace('_', ' ')}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {step === 9 && (
+              <div className="space-y-2">
+                <span className="block text-xs font-semibold text-ink uppercase">9. Food Preference</span>
+                <div className="grid grid-cols-2 gap-2">
+                  {FOOD_PREFERENCES.map((fp) => (
+                    <button key={fp} type="button" onClick={() => setFoodPreference(fp)} className={`px-3 py-2.5 rounded-xl text-xs font-semibold capitalize border cursor-pointer ${foodPreference === fp ? 'bg-forest text-white border-forest' : 'bg-white border-border text-ink'}`}>
+                      {fp.replace('_', ' ')}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {step === 10 && (
+              <div className="space-y-2">
+                <span className="block text-xs font-semibold text-ink uppercase">10. Activities Preference (Select up to 5)</span>
+                <div className="flex flex-wrap gap-2">
+                  {ACTIVITY_OPTIONS.map((act) => {
+                    const active = selectedActivities.includes(act);
+                    return (
+                      <button
+                        key={act}
+                        type="button"
+                        onClick={() =>
+                          setSelectedActivities((prev) =>
+                            active ? prev.filter((a) => a !== act) : prev.length >= 5 ? prev : [...prev, act]
+                          )
+                        }
+                        className={`px-3 py-1.5 rounded-full text-xs font-medium border cursor-pointer ${active ? 'bg-forest text-white border-forest' : 'bg-white border-border text-ink-muted'}`}
+                      >
+                        {act}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* Selected Options Summary Pill Bar */}
+          <div className="rounded-xl bg-cream/70 border border-cream-dark p-3 text-xs text-ink-muted space-y-1">
+            <p className="font-semibold text-forest">Summary: {startingCity} → {destination || 'Auto-Recommend'} ({days}D, {travellers} pax)</p>
+            <p>Budget: <strong className="text-forest">₹{totalBudgetRupees.toLocaleString('en-IN')}</strong> · {travelStyle} · {transportPreference} · {foodPreference.replace('_', ' ')}</p>
+          </div>
+
+          {/* Navigation Controls */}
+          <div className="flex items-center justify-between gap-3 pt-2 border-t border-border">
+            <Button variant="outline" onClick={handleBack} disabled={step === 1}>
+              <ArrowLeft className="h-4 w-4" /> Back
             </Button>
-          </form>
+            {step < 10 ? (
+              <Button variant="primary" onClick={handleNext}>
+                Next <ArrowRight className="h-4 w-4" />
+              </Button>
+            ) : (
+              <Button variant="accent" loading={busy} onClick={handleGenerate}>
+                <Sparkles className="h-4 w-4" /> Generate Trip Plan
+              </Button>
+            )}
+          </div>
         </Card>
 
         {/* Results Panel */}
-        <div className="lg:col-span-8 space-y-6">
+        <div className="lg:col-span-7 space-y-6">
           {error && <Alert tone="error">{error}</Alert>}
           {notice && <Alert tone="info">{notice}</Alert>}
 
           {!trip ? (
-            <Card className="p-12 text-center space-y-3">
+            <Card className="p-10 text-center space-y-3">
               <div className="mx-auto h-14 w-14 rounded-2xl bg-cream text-forest flex items-center justify-center">
                 <Sparkles className="h-7 w-7 text-gold-dark" />
               </div>
-              <h2 className="font-heading text-2xl font-bold text-forest">Ready to plan around your budget?</h2>
+              <h2 className="font-heading text-2xl font-bold text-forest">Complete the 10-Step Wizard or Quick-Generate</h2>
               <p className="text-sm text-ink-muted max-w-md mx-auto">
-                Enter your starting city, travellers, and total INR budget to generate an itemized budget split, feasibility check, and day-wise itinerary.
+                Walk through your preferences step by step, or jump straight to generating an itemized INR budget split & day-wise itinerary.
               </p>
+              <div className="pt-2">
+                <Button variant="secondary" onClick={handleGenerate} loading={busy}>
+                  <Sparkles className="h-4 w-4" /> Quick-Generate with Current Selections
+                </Button>
+              </div>
             </Card>
           ) : (
             <>
-              {/* Header & Actions */}
               <Card className="p-6 space-y-4">
                 <div className="flex flex-wrap items-start justify-between gap-4">
                   <div className="space-y-1">
@@ -309,16 +526,14 @@ export default function TripPlannerPage() {
                     </p>
                   </div>
                   <div className="flex flex-wrap gap-2">
-                    <Button variant="outline" size="sm" onClick={() => handleGenerate()} loading={busy}>
+                    <Button variant="outline" size="sm" onClick={handleGenerate} loading={busy}>
                       <RefreshCw className="h-3.5 w-3.5" /> Regenerate
                     </Button>
                     {trip._id && isSaved && (
                       <Button
                         variant="primary"
                         size="sm"
-                        onClick={() =>
-                          downloadProtectedPdf(`/trips/${trip._id}/pdf`, `YatraMitra-${trip.destination}.pdf`)
-                        }
+                        onClick={() => downloadProtectedPdf(`/trips/${trip._id}/pdf`, `YatraMitra-${trip.destination}.pdf`)}
                       >
                         <Download className="h-3.5 w-3.5" /> Export PDF
                       </Button>
@@ -326,7 +541,6 @@ export default function TripPlannerPage() {
                   </div>
                 </div>
 
-                {/* Feasibility Banner */}
                 <Alert
                   tone={trip.feasibility.status === 'comfortable' ? 'success' : trip.feasibility.status === 'tight' ? 'warning' : 'error'}
                   title={`Budget Feasibility: ${trip.feasibility.status.toUpperCase()} (Min Recommended: ${formatINR(trip.feasibility.minimumRecommendedPaise)})`}
@@ -335,12 +549,11 @@ export default function TripPlannerPage() {
                   <p className="text-xs mt-1.5 opacity-90">{trip.seasonalNote}</p>
                 </Alert>
 
-                {/* Budget Chart & Table */}
                 <div className="grid gap-6 md:grid-cols-2 items-center pt-2">
-                  <div className="h-60">
+                  <div className="h-56">
                     <ResponsiveContainer width="100%" height="100%">
                       <PieChart>
-                        <Pie data={chartData} dataKey="value" nameKey="name" innerRadius={52} outerRadius={86} paddingAngle={2}>
+                        <Pie data={chartData} dataKey="value" nameKey="name" innerRadius={48} outerRadius={82} paddingAngle={2}>
                           {chartData.map((_, idx) => <Cell key={idx} fill={CHART_COLORS[idx % CHART_COLORS.length]} />)}
                         </Pie>
                         <Tooltip formatter={(val: number) => `₹${val.toLocaleString('en-IN')}`} />
@@ -360,12 +573,11 @@ export default function TripPlannerPage() {
                   </div>
                 </div>
 
-                {/* Alternative Destinations */}
                 {trip.feasibility.alternatives.length > 0 && (
                   <div className="pt-3 border-t border-border space-y-2">
                     <p className="text-xs font-bold uppercase tracking-wider text-forest flex items-center gap-1.5">
                       {trip.feasibility.isRealistic ? <CheckCircle2 className="h-3.5 w-3.5 text-emerald-700" /> : <AlertTriangle className="h-3.5 w-3.5 text-amber-700" />}
-                      Suggested Alternative Destinations
+                      Suggested Alternative Destinations (Click to Replace)
                     </p>
                     <div className="grid gap-2.5 sm:grid-cols-3">
                       {trip.feasibility.alternatives.map((alt) => (
@@ -385,7 +597,6 @@ export default function TripPlannerPage() {
                 )}
               </Card>
 
-              {/* Suggestions Grid */}
               <div className="grid gap-4 md:grid-cols-3">
                 <Card className="p-4 space-y-2">
                   <h4 className="font-heading font-semibold text-forest text-sm">Transport Advice</h4>
@@ -407,7 +618,6 @@ export default function TripPlannerPage() {
                 </Card>
               </div>
 
-              {/* Day-wise Itinerary */}
               <div className="space-y-4">
                 <h3 className="font-heading text-2xl font-bold text-forest">Day-wise Optimized Itinerary</h3>
                 {itineraryDays.map((d) => (
@@ -438,7 +648,6 @@ export default function TripPlannerPage() {
         </div>
       </div>
 
-      {/* Edit Day Modal */}
       <Modal open={Boolean(editingDay)} title={editingDay ? `Edit Day ${editingDay.dayNumber}` : ''} onClose={() => setEditingDay(null)}>
         {editingDay && (
           <form onSubmit={handleSaveDayEdit} className="space-y-3">

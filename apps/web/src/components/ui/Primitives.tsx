@@ -165,7 +165,7 @@ export function Alert({
   };
   const Icon = tone === 'success' ? CheckCircle2 : tone === 'info' ? Info : AlertCircle;
   return (
-    <div className={cx('flex items-start gap-3 rounded-xl border px-4 py-3 text-sm', styles[tone], className)}>
+    <div className={cx('flex items-start gap-3 rounded-xl border px-4 py-3 text-sm', styles[tone], className)} role={tone === 'error' ? 'alert' : 'status'}>
       <Icon className="h-4 w-4 mt-0.5 shrink-0" />
       <div className="space-y-0.5 min-w-0">
         {title && <p className="font-semibold">{title}</p>}
@@ -211,28 +211,28 @@ export function Modal({
 }) {
   if (!open) return null;
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink/45 backdrop-blur-[2px] p-4">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink/45 backdrop-blur-[2px] p-2 sm:p-4">
       <div
         role="dialog"
         aria-modal="true"
         aria-label={title}
         className={cx(
-          'w-full bg-white rounded-2xl border border-border shadow-xl max-h-[90vh] flex flex-col overflow-hidden',
+          'w-full bg-white rounded-2xl border border-border shadow-xl max-h-[92vh] flex flex-col overflow-hidden',
           wide ? 'max-w-3xl' : 'max-w-lg'
         )}
       >
-        <div className="flex items-center justify-between px-6 py-4 border-b border-border bg-cream/40">
-          <h3 className="text-lg font-semibold text-forest">{title}</h3>
+        <div className="flex items-center justify-between px-4 sm:px-6 py-4 border-b border-border bg-cream/40">
+          <h3 className="text-base sm:text-lg font-semibold text-forest truncate pr-2">{title}</h3>
           <button
             type="button"
             onClick={onClose}
             aria-label="Close dialog"
-            className="p-1.5 rounded-lg text-ink-muted hover:bg-muted hover:text-ink cursor-pointer"
+            className="p-1.5 rounded-lg text-ink-muted hover:bg-muted hover:text-ink cursor-pointer shrink-0"
           >
             <X className="h-5 w-5" />
           </button>
         </div>
-        <div className="p-6 overflow-y-auto">{children}</div>
+        <div className="p-4 sm:p-6 overflow-y-auto">{children}</div>
       </div>
     </div>
   );

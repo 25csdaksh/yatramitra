@@ -61,7 +61,7 @@ export default function App() {
     <QueryClientProvider client={queryClient}>
       <AuthProvider>
         <BrowserRouter>
-          <div className="min-h-screen flex flex-col bg-muted text-ink">
+          <div className="min-h-screen flex flex-col bg-muted text-ink overflow-x-hidden">
             <Navbar />
             <main className="flex-1">
               <Suspense fallback={<PageLoader />}>

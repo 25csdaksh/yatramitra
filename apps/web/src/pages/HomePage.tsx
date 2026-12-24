@@ -20,10 +20,18 @@ import {
   TrainFront,
   Wallet,
 } from 'lucide-react';
-import { formatINR, type DestinationDTO, type TravelCategory } from '@yatra-mitra/shared';
+import {
+  CAB_TRIP_TYPES,
+  FLIGHT_CLASSES,
+  TRAIN_CLASSES,
+  formatINR,
+  type DestinationDTO,
+} from '@yatra-mitra/shared';
 import { useAuth } from '../context/AuthContext';
 import { apiRequest } from '../lib/api';
-import { Alert, Badge, Button, Card, DemoBadge, Input, Skeleton } from '../components/ui/Primitives';
+import { Alert, Badge, Button, Card, DemoBadge, Input, Select, Skeleton } from '../components/ui/Primitives';
+
+type SearchTab = 'flights' | 'hotels' | 'trains' | 'buses' | 'cabs';
 
 interface CategoryItem {
   _id: string;
@@ -45,7 +53,19 @@ interface PackageItem {
   pricePerPersonPaise: number;
   originalPricePaise?: number;
   rating: number;
-  categories: string[];
+}
+
+interface HotelCardItem {
+  _id: string;
+  slug: string;
+  name: string;
+  city: string;
+  state: string;
+  propertyType: string;
+  starRating: number;
+  guestRating: number;
+  images: string[];
+  startingPricePaise: number;
 }
 
 interface CouponItem {
@@ -53,8 +73,6 @@ interface CouponItem {
   code: string;
   title: string;
   description?: string;
-  discountType: 'percentage' | 'flat';
-  discountValue: number;
 }
 
 interface ReviewItem {
@@ -65,27 +83,49 @@ interface ReviewItem {
   comment: string;
 }
 
-const CATEGORIES: { id: TravelCategory; label: string; icon: typeof Plane; path: string }[] = [
-  { id: 'flights', label: 'Flights', icon: Plane, path: '/flights' },
-  { id: 'hotels', label: 'Hotels', icon: Building2, path: '/hotels' },
-  { id: 'trains', label: 'Trains', icon: TrainFront, path: '/trains' },
-  { id: 'buses', label: 'Buses', icon: Bus, path: '/buses' },
-  { id: 'cabs', label: 'Cabs', icon: Car, path: '/cabs' },
-  { id: 'packages', label: 'Holiday Packages', icon: Palmtree, path: '/packages' },
+const SEARCH_TABS: { id: SearchTab; label: string; icon: typeof Plane }[] = [
+  { id: 'flights', label: 'Flights', icon: Plane },
+  { id: 'hotels', label: 'Hotels', icon: Building2 },
+  { id: 'trains', label: 'Trains', icon: TrainFront },
+  { id: 'buses', label: 'Buses', icon: Bus },
+  { id: 'cabs', label: 'Cabs', icon: Car },
+];
+
+const QUICK_LINKS = [
+  { label: 'Flights', icon: Plane, path: '/flights' },
+  { label: 'Hotels', icon: Building2, path: '/hotels' },
+  { label: 'Trains', icon: TrainFront, path: '/trains' },
+  { label: 'Buses', icon: Bus, path: '/buses' },
+  { label: 'Cabs', icon: Car, path: '/cabs' },
+  { label: 'Holidays', icon: Palmtree, path: '/packages' },
 ];
 
 export default function HomePage() {
   const { t } = useAuth();
   const navigate = useNavigate();
 
-  const [activeTab, setActiveTab] = useState<TravelCategory>('hotels');
+  const todayPlus = (days: number) => new Date(Date.now() + days * 86400000).toISOString().slice(0, 10);
+
+  const [activeTab, setActiveTab] = useState<SearchTab>('flights');
+  const [searchError, setSearchError] = useState('');
+
+  // Shared & category-specific hero search fields
   const [fromCity, setFromCity] = useState('Ahmedabad');
   const [toCity, setToCity] = useState('Goa');
-  const [travelDate, setTravelDate] = useState(() => {
-    const d = new Date(Date.now() + 7 * 86400000);
-    return d.toISOString().slice(0, 10);
-  });
+  const [departureDate, setDepartureDate] = useState(todayPlus(7));
+  const [returnDate, setReturnDate] = useState(todayPlus(10));
   const [travellers, setTravellers] = useState(2);
+  const [flightClass, setFlightClass] = useState('economy');
+
+  const [hotelDest, setHotelDest] = useState('Goa');
+  const [checkIn, setCheckIn] = useState(todayPlus(7));
+  const [checkOut, setCheckOut] = useState(todayPlus(9));
+  const [rooms, setRooms] = useState(1);
+  const [guests, setGuests] = useState(2);
+
+  const [trainClass, setTrainClass] = useState('');
+  const [cabTime, setCabTime] = useState('09:00');
+  const [cabTripType, setCabTripType] = useState('outstation_one_way');
 
   const [newsletterEmail, setNewsletterEmail] = useState('');
   const [newsletterStatus, setNewsletterStatus] = useState<'idle' | 'loading' | 'success' | 'error'>('idle');
@@ -96,9 +136,19 @@ export default function HomePage() {
     queryFn: () => apiRequest<DestinationDTO[]>('/destinations', { query: { isPopular: true, limit: 8 } }),
   });
 
+  const { data: featuredDests } = useQuery({
+    queryKey: ['destinations', 'featured'],
+    queryFn: () => apiRequest<DestinationDTO[]>('/destinations', { query: { isPopular: false, limit: 3 } }),
+  });
+
   const { data: vibesData } = useQuery({
     queryKey: ['destinations', 'categories'],
     queryFn: () => apiRequest<CategoryItem[]>('/destinations/categories'),
+  });
+
+  const { data: hotelsData, isLoading: hotelsLoading } = useQuery({
+    queryKey: ['hotels', 'recommended'],
+    queryFn: () => apiRequest<HotelCardItem[]>('/hotels', { query: { limit: 4 } }),
   });
 
   const { data: trendingPackages, isLoading: pkgLoading } = useQuery({
@@ -118,35 +168,65 @@ export default function HomePage() {
 
   const handleHeroSearch = (e: FormEvent) => {
     e.preventDefault();
+    setSearchError('');
     const sp = new URLSearchParams();
-    if (activeTab === 'hotels') {
-      if (toCity) sp.set('destination', toCity);
-      sp.set('checkIn', travelDate);
+
+    if (activeTab === 'flights') {
+      if (!fromCity.trim() || !toCity.trim()) {
+        setSearchError('Please enter both origin and destination cities/codes.');
+        return;
+      }
+      sp.set('from', fromCity.trim());
+      sp.set('to', toCity.trim());
+      sp.set('departureDate', departureDate);
+      if (returnDate) {
+        if (returnDate < departureDate) {
+          setSearchError('Return date cannot be earlier than departure date.');
+          return;
+        }
+        sp.set('returnDate', returnDate);
+        sp.set('tripType', 'round_trip');
+      }
       sp.set('adults', String(travellers));
-      navigate(`/hotels?${sp.toString()}`);
-    } else if (activeTab === 'flights') {
-      if (fromCity) sp.set('from', fromCity);
-      if (toCity) sp.set('to', toCity);
-      sp.set('departureDate', travelDate);
-      sp.set('adults', String(travellers));
+      sp.set('travelClass', flightClass);
       navigate(`/flights?${sp.toString()}`);
+    } else if (activeTab === 'hotels') {
+      if (!hotelDest.trim()) {
+        setSearchError('Please enter a destination city or stay name.');
+        return;
+      }
+      if (checkOut <= checkIn) {
+        setSearchError('Check-out date must be after check-in date.');
+        return;
+      }
+      sp.set('destination', hotelDest.trim());
+      sp.set('checkIn', checkIn);
+      sp.set('checkOut', checkOut);
+      sp.set('rooms', String(rooms));
+      sp.set('adults', String(guests));
+      navigate(`/hotels?${sp.toString()}`);
     } else if (activeTab === 'trains') {
-      if (fromCity) sp.set('from', fromCity);
-      if (toCity) sp.set('to', toCity);
-      sp.set('journeyDate', travelDate);
+      sp.set('from', fromCity.trim());
+      sp.set('to', toCity.trim());
+      sp.set('journeyDate', departureDate);
+      if (trainClass) sp.set('travelClass', trainClass);
       navigate(`/trains?${sp.toString()}`);
     } else if (activeTab === 'buses') {
-      if (fromCity) sp.set('from', fromCity);
-      if (toCity) sp.set('to', toCity);
-      sp.set('journeyDate', travelDate);
+      sp.set('from', fromCity.trim());
+      sp.set('to', toCity.trim());
+      sp.set('journeyDate', departureDate);
       navigate(`/buses?${sp.toString()}`);
-    } else if (activeTab === 'cabs') {
-      if (fromCity) sp.set('pickupCity', fromCity);
-      if (toCity) sp.set('dropCity', toCity);
-      navigate(`/cabs?${sp.toString()}`);
     } else {
-      if (toCity) sp.set('destination', toCity);
-      navigate(`/packages?${sp.toString()}`);
+      if (!fromCity.trim() || !toCity.trim()) {
+        setSearchError('Please enter both pickup and drop locations.');
+        return;
+      }
+      sp.set('pickupCity', fromCity.trim());
+      sp.set('dropCity', toCity.trim());
+      sp.set('pickupDate', departureDate);
+      sp.set('pickupTime', cabTime);
+      sp.set('tripType', cabTripType);
+      navigate(`/cabs?${sp.toString()}`);
     }
   };
 
@@ -178,30 +258,33 @@ export default function HomePage() {
         />
         <div className="absolute inset-0 bg-[#0B261B]/60" />
 
-        <div className="relative z-10 ym-container py-16 lg:py-20 w-full space-y-8">
-          <div className="max-w-2xl space-y-4">
+        <div className="relative z-10 ym-container py-12 lg:py-16 w-full space-y-7">
+          <div className="max-w-2xl space-y-3.5">
             <Badge tone="gold" className="bg-cream/95 text-forest border-gold/40">
               <Compass className="h-3.5 w-3.5 text-gold-dark" />
               {t.hero.badge}
             </Badge>
             <h1 className="font-heading text-4xl sm:text-5xl lg:text-6xl font-bold text-white leading-[1.08]">
-              {t.hero.heading}
+              Explore More. Spend Smarter.
             </h1>
             <p className="text-base sm:text-lg text-cream/90 leading-relaxed max-w-xl">
-              {t.hero.subtitle}
+              Discover destinations, compare travel options, and plan your next journey with Yatra Mitra.
             </p>
           </div>
 
-          {/* Main Travel Search Interface */}
-          <Card className="p-4 sm:p-5 bg-white/98 border-border shadow-xl max-w-5xl">
+          {/* Dynamic Category Search Interface */}
+          <Card className="p-4 sm:p-6 bg-white/98 border-border shadow-xl max-w-6xl">
             <div className="flex flex-wrap items-center gap-1.5 pb-4 border-b border-border" role="tablist" aria-label="Travel search category">
-              {CATEGORIES.map(({ id, label, icon: Icon }) => (
+              {SEARCH_TABS.map(({ id, label, icon: Icon }) => (
                 <button
                   key={id}
                   role="tab"
                   aria-selected={activeTab === id}
                   type="button"
-                  onClick={() => setActiveTab(id)}
+                  onClick={() => {
+                    setActiveTab(id);
+                    setSearchError('');
+                  }}
                   className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold transition cursor-pointer ${
                     activeTab === id
                       ? 'bg-forest text-white shadow-sm'
@@ -212,52 +295,145 @@ export default function HomePage() {
                   {label}
                 </button>
               ))}
+              <Link
+                to="/packages"
+                className="ml-auto hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold text-forest hover:bg-cream"
+              >
+                <Palmtree className="h-3.5 w-3.5 text-gold-dark" />
+                Browse Packages →
+              </Link>
             </div>
 
+            {searchError && (
+              <div className="pt-3">
+                <Alert tone="error">{searchError}</Alert>
+              </div>
+            )}
+
             <form onSubmit={handleHeroSearch} className="pt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-12 items-end">
-              {activeTab !== 'hotels' && activeTab !== 'packages' && (
-                <div className="lg:col-span-3">
-                  <label className="block text-[11px] font-semibold uppercase tracking-wide text-ink-muted mb-1">
-                    {activeTab === 'cabs' ? 'Pickup City' : 'From'}
-                  </label>
-                  <Input
-                    value={fromCity}
-                    onChange={(e) => setFromCity(e.target.value)}
-                    placeholder="e.g. Ahmedabad, DEL"
-                  />
-                </div>
+              {activeTab === 'flights' && (
+                <>
+                  <div className="lg:col-span-2">
+                    <label className="block text-[11px] font-semibold uppercase tracking-wide text-ink-muted mb-1">From</label>
+                    <Input value={fromCity} onChange={(e) => setFromCity(e.target.value)} placeholder="DEL, AMD, BOM..." />
+                  </div>
+                  <div className="lg:col-span-2">
+                    <label className="block text-[11px] font-semibold uppercase tracking-wide text-ink-muted mb-1">To</label>
+                    <Input value={toCity} onChange={(e) => setToCity(e.target.value)} placeholder="GOI, SXR, COK..." />
+                  </div>
+                  <div className="lg:col-span-2">
+                    <label className="block text-[11px] font-semibold uppercase tracking-wide text-ink-muted mb-1">Departure</label>
+                    <Input type="date" value={departureDate} onChange={(e) => setDepartureDate(e.target.value)} />
+                  </div>
+                  <div className="lg:col-span-2">
+                    <label className="block text-[11px] font-semibold uppercase tracking-wide text-ink-muted mb-1">Return (Optional)</label>
+                    <Input type="date" value={returnDate} onChange={(e) => setReturnDate(e.target.value)} />
+                  </div>
+                  <div className="lg:col-span-1">
+                    <label className="block text-[11px] font-semibold uppercase tracking-wide text-ink-muted mb-1">Pax</label>
+                    <Input type="number" min={1} max={9} value={travellers} onChange={(e) => setTravellers(Math.max(1, Number(e.target.value) || 1))} />
+                  </div>
+                  <div className="lg:col-span-1">
+                    <label className="block text-[11px] font-semibold uppercase tracking-wide text-ink-muted mb-1">Class</label>
+                    <Select value={flightClass} onChange={(e) => setFlightClass(e.target.value)}>
+                      {FLIGHT_CLASSES.map((c) => <option key={c} value={c}>{c.replace('_', ' ')}</option>)}
+                    </Select>
+                  </div>
+                </>
               )}
 
-              <div className={activeTab === 'hotels' || activeTab === 'packages' ? 'lg:col-span-5' : 'lg:col-span-3'}>
-                <label className="block text-[11px] font-semibold uppercase tracking-wide text-ink-muted mb-1">
-                  {activeTab === 'hotels' ? 'Destination or Hotel' : activeTab === 'cabs' ? 'Drop Location' : 'To / Destination'}
-                </label>
-                <Input
-                  value={toCity}
-                  onChange={(e) => setToCity(e.target.value)}
-                  placeholder="Goa, Manali, Udaipur..."
-                />
-              </div>
+              {activeTab === 'hotels' && (
+                <>
+                  <div className="lg:col-span-4">
+                    <label className="block text-[11px] font-semibold uppercase tracking-wide text-ink-muted mb-1">Destination</label>
+                    <Input value={hotelDest} onChange={(e) => setHotelDest(e.target.value)} placeholder="Goa, Manali, Udaipur, Jaipur..." />
+                  </div>
+                  <div className="lg:col-span-2">
+                    <label className="block text-[11px] font-semibold uppercase tracking-wide text-ink-muted mb-1">Check-in</label>
+                    <Input type="date" value={checkIn} onChange={(e) => setCheckIn(e.target.value)} />
+                  </div>
+                  <div className="lg:col-span-2">
+                    <label className="block text-[11px] font-semibold uppercase tracking-wide text-ink-muted mb-1">Check-out</label>
+                    <Input type="date" value={checkOut} onChange={(e) => setCheckOut(e.target.value)} />
+                  </div>
+                  <div className="lg:col-span-1">
+                    <label className="block text-[11px] font-semibold uppercase tracking-wide text-ink-muted mb-1">Rooms</label>
+                    <Input type="number" min={1} max={10} value={rooms} onChange={(e) => setRooms(Math.max(1, Number(e.target.value) || 1))} />
+                  </div>
+                  <div className="lg:col-span-1">
+                    <label className="block text-[11px] font-semibold uppercase tracking-wide text-ink-muted mb-1">Guests</label>
+                    <Input type="number" min={1} max={20} value={guests} onChange={(e) => setGuests(Math.max(1, Number(e.target.value) || 1))} />
+                  </div>
+                </>
+              )}
 
-              <div className="lg:col-span-2">
-                <label className="block text-[11px] font-semibold uppercase tracking-wide text-ink-muted mb-1">
-                  {activeTab === 'hotels' ? 'Check-in' : 'Travel Date'}
-                </label>
-                <Input type="date" value={travelDate} onChange={(e) => setTravelDate(e.target.value)} />
-              </div>
+              {activeTab === 'trains' && (
+                <>
+                  <div className="lg:col-span-3">
+                    <label className="block text-[11px] font-semibold uppercase tracking-wide text-ink-muted mb-1">Source Station</label>
+                    <Input value={fromCity} onChange={(e) => setFromCity(e.target.value)} placeholder="MMCT, NDLS, ADI..." />
+                  </div>
+                  <div className="lg:col-span-3">
+                    <label className="block text-[11px] font-semibold uppercase tracking-wide text-ink-muted mb-1">Destination Station</label>
+                    <Input value={toCity} onChange={(e) => setToCity(e.target.value)} placeholder="MAO, JP, UDZ..." />
+                  </div>
+                  <div className="lg:col-span-2">
+                    <label className="block text-[11px] font-semibold uppercase tracking-wide text-ink-muted mb-1">Journey Date</label>
+                    <Input type="date" value={departureDate} onChange={(e) => setDepartureDate(e.target.value)} />
+                  </div>
+                  <div className="lg:col-span-2">
+                    <label className="block text-[11px] font-semibold uppercase tracking-wide text-ink-muted mb-1">Class</label>
+                    <Select value={trainClass} onChange={(e) => setTrainClass(e.target.value)}>
+                      <option value="">All Classes</option>
+                      {TRAIN_CLASSES.map((c) => <option key={c} value={c}>{c}</option>)}
+                    </Select>
+                  </div>
+                </>
+              )}
 
-              <div className="lg:col-span-2">
-                <label className="block text-[11px] font-semibold uppercase tracking-wide text-ink-muted mb-1">
-                  Travellers
-                </label>
-                <Input
-                  type="number"
-                  min={1}
-                  max={12}
-                  value={travellers}
-                  onChange={(e) => setTravellers(Math.max(1, Number(e.target.value) || 1))}
-                />
-              </div>
+              {activeTab === 'buses' && (
+                <>
+                  <div className="lg:col-span-4">
+                    <label className="block text-[11px] font-semibold uppercase tracking-wide text-ink-muted mb-1">From City</label>
+                    <Input value={fromCity} onChange={(e) => setFromCity(e.target.value)} placeholder="Ahmedabad, Mumbai, Delhi..." />
+                  </div>
+                  <div className="lg:col-span-4">
+                    <label className="block text-[11px] font-semibold uppercase tracking-wide text-ink-muted mb-1">To City</label>
+                    <Input value={toCity} onChange={(e) => setToCity(e.target.value)} placeholder="Udaipur, Goa, Manali..." />
+                  </div>
+                  <div className="lg:col-span-2">
+                    <label className="block text-[11px] font-semibold uppercase tracking-wide text-ink-muted mb-1">Journey Date</label>
+                    <Input type="date" value={departureDate} onChange={(e) => setDepartureDate(e.target.value)} />
+                  </div>
+                </>
+              )}
+
+              {activeTab === 'cabs' && (
+                <>
+                  <div className="lg:col-span-2">
+                    <label className="block text-[11px] font-semibold uppercase tracking-wide text-ink-muted mb-1">Pickup</label>
+                    <Input value={fromCity} onChange={(e) => setFromCity(e.target.value)} placeholder="Ahmedabad" />
+                  </div>
+                  <div className="lg:col-span-2">
+                    <label className="block text-[11px] font-semibold uppercase tracking-wide text-ink-muted mb-1">Destination</label>
+                    <Input value={toCity} onChange={(e) => setToCity(e.target.value)} placeholder="Udaipur" />
+                  </div>
+                  <div className="lg:col-span-2">
+                    <label className="block text-[11px] font-semibold uppercase tracking-wide text-ink-muted mb-1">Date</label>
+                    <Input type="date" value={departureDate} onChange={(e) => setDepartureDate(e.target.value)} />
+                  </div>
+                  <div className="lg:col-span-2">
+                    <label className="block text-[11px] font-semibold uppercase tracking-wide text-ink-muted mb-1">Time</label>
+                    <Input type="time" value={cabTime} onChange={(e) => setCabTime(e.target.value)} />
+                  </div>
+                  <div className="lg:col-span-2">
+                    <label className="block text-[11px] font-semibold uppercase tracking-wide text-ink-muted mb-1">Trip Type</label>
+                    <Select value={cabTripType} onChange={(e) => setCabTripType(e.target.value)}>
+                      {CAB_TRIP_TYPES.map((ct) => <option key={ct} value={ct}>{ct.replace(/_/g, ' ')}</option>)}
+                    </Select>
+                  </div>
+                </>
+              )}
 
               <div className="lg:col-span-2">
                 <Button type="submit" variant="accent" size="lg" className="w-full h-[42px]">
@@ -274,7 +450,7 @@ export default function HomePage() {
               </span>
               <Link to="/trip-planner" className="font-semibold text-forest hover:text-gold-dark inline-flex items-center gap-1">
                 <Sparkles className="h-3.5 w-3.5 text-gold-dark" />
-                Try AI Budget Planner
+                Launch 10-Step AI Trip Planner
               </Link>
             </div>
           </Card>
@@ -282,11 +458,11 @@ export default function HomePage() {
       </section>
 
       {/* 2. Quick Travel Category Strip */}
-      <section className="ym-container py-10">
+      <section className="ym-container py-8">
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
-          {CATEGORIES.map(({ id, label, icon: Icon, path }) => (
+          {QUICK_LINKS.map(({ label, icon: Icon, path }) => (
             <Link
-              key={id}
+              key={label}
               to={path}
               className="group flex items-center gap-3 p-4 rounded-2xl bg-white border border-border hover:border-forest hover:shadow-sm transition"
             >
@@ -313,9 +489,7 @@ export default function HomePage() {
 
         {destLoading ? (
           <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
-            {Array.from({ length: 8 }).map((_, i) => (
-              <Skeleton key={i} className="h-72 rounded-2xl" />
-            ))}
+            {Array.from({ length: 8 }).map((_, i) => <Skeleton key={i} className="h-72 rounded-2xl" />)}
           </div>
         ) : (
           <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
@@ -371,12 +545,7 @@ export default function HomePage() {
                 to={`/destinations?vibe=${cat.vibe}`}
                 className="group relative aspect-[4/3] rounded-2xl overflow-hidden border border-border shadow-sm"
               >
-                <img
-                  src={cat.imageUrl}
-                  alt={cat.name}
-                  loading="lazy"
-                  className="h-full w-full object-cover group-hover:scale-105 transition-transform duration-300"
-                />
+                <img src={cat.imageUrl} alt={cat.name} loading="lazy" className="h-full w-full object-cover group-hover:scale-105 transition-transform duration-300" />
                 <div className="absolute inset-0 bg-[#0B261B]/45 group-hover:bg-[#0B261B]/55 transition" />
                 <div className="absolute inset-x-0 bottom-0 p-4 text-white">
                   <h3 className="font-heading text-lg font-bold">{cat.name}</h3>
@@ -388,7 +557,78 @@ export default function HomePage() {
         </div>
       </section>
 
-      {/* 5. Trending Holiday Packages */}
+      {/* 5. Recommended Hotels */}
+      <section className="ym-container py-10 space-y-6">
+        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
+          <div className="space-y-1">
+            <h2 className="font-heading text-3xl font-bold text-forest">Recommended Hotels & Heritage Stays</h2>
+            <p className="text-sm text-ink-muted">Verified demo stays with transparent GST, amenities, and date-safe room locks.</p>
+          </div>
+          <Link to="/hotels" className="inline-flex items-center gap-1 text-sm font-semibold text-forest hover:text-gold-dark">
+            Explore all stays <ArrowRight className="h-4 w-4" />
+          </Link>
+        </div>
+
+        {hotelsLoading ? (
+          <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
+            {Array.from({ length: 4 }).map((_, i) => <Skeleton key={i} className="h-72 rounded-2xl" />)}
+          </div>
+        ) : (
+          <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
+            {(hotelsData?.data ?? []).map((hotel) => (
+              <Link
+                key={hotel._id}
+                to={`/hotels/${hotel.slug}`}
+                className="group bg-white border border-border rounded-2xl overflow-hidden hover:shadow-md transition flex flex-col"
+              >
+                <div className="relative aspect-[4/3] overflow-hidden">
+                  <img src={hotel.images[0]} alt={hotel.name} loading="lazy" className="h-full w-full object-cover group-hover:scale-105 transition-transform duration-300" />
+                  <Badge tone="cream" className="absolute top-3 left-3 capitalize">{hotel.propertyType} · {hotel.starRating}★</Badge>
+                </div>
+                <div className="p-4 flex-1 flex flex-col justify-between gap-3">
+                  <div>
+                    <h3 className="font-heading text-base font-bold text-forest line-clamp-1">{hotel.name}</h3>
+                    <p className="text-xs text-ink-muted mt-0.5">{hotel.city}, {hotel.state}</p>
+                  </div>
+                  <div className="pt-2.5 border-t border-border/70 flex items-center justify-between">
+                    <span className="font-heading font-bold text-forest">{formatINR(hotel.startingPricePaise)} <span className="text-[11px] font-normal text-ink-muted">/ night</span></span>
+                    <span className="inline-flex items-center gap-1 text-xs font-semibold text-forest"><Star className="h-3 w-3 fill-gold text-gold" />{hotel.guestRating}</span>
+                  </div>
+                </div>
+              </Link>
+            ))}
+          </div>
+        )}
+      </section>
+
+      {/* 6. Featured Offbeat Destinations */}
+      {(featuredDests?.data?.length ?? 0) > 0 && (
+        <section className="ym-container py-6 space-y-5">
+          <div className="space-y-1">
+            <h2 className="font-heading text-3xl font-bold text-forest">Featured Regional Escapes</h2>
+            <p className="text-sm text-ink-muted">High-altitude passes, sacred dawn ghats, and wildlife trails.</p>
+          </div>
+          <div className="grid gap-5 md:grid-cols-3">
+            {(featuredDests?.data ?? []).map((dest) => (
+              <Link
+                key={dest._id}
+                to={`/destinations/${dest.slug}`}
+                className="group relative rounded-2xl overflow-hidden aspect-[16/10] border border-border"
+              >
+                <img src={dest.imageUrl} alt={dest.name} loading="lazy" className="h-full w-full object-cover group-hover:scale-105 transition-transform duration-300" />
+                <div className="absolute inset-0 bg-[#0B261B]/45" />
+                <div className="absolute inset-x-0 bottom-0 p-5 text-white space-y-1">
+                  <Badge tone="gold" className="bg-cream text-forest">{dest.state}</Badge>
+                  <h3 className="font-heading text-2xl font-bold">{dest.name}</h3>
+                  <p className="text-xs text-cream/90 line-clamp-1">{dest.tagline}</p>
+                </div>
+              </Link>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {/* 7. Trending Holiday Packages */}
       <section className="ym-container py-10 space-y-6">
         <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
           <div className="space-y-1">
@@ -413,15 +653,8 @@ export default function HomePage() {
                 className="group bg-white border border-border rounded-2xl overflow-hidden hover:shadow-md transition flex flex-col"
               >
                 <div className="relative aspect-[4/3] overflow-hidden">
-                  <img
-                    src={pkg.imageUrl}
-                    alt={pkg.title}
-                    loading="lazy"
-                    className="h-full w-full object-cover group-hover:scale-105 transition-transform duration-300"
-                  />
-                  <Badge tone="forest" className="absolute top-3 left-3">
-                    {pkg.durationDays}D / {pkg.durationNights}N
-                  </Badge>
+                  <img src={pkg.imageUrl} alt={pkg.title} loading="lazy" className="h-full w-full object-cover group-hover:scale-105 transition-transform duration-300" />
+                  <Badge tone="forest" className="absolute top-3 left-3">{pkg.durationDays}D / {pkg.durationNights}N</Badge>
                 </div>
                 <div className="p-4 flex-1 flex flex-col justify-between gap-3">
                   <div className="space-y-1">
@@ -445,8 +678,8 @@ export default function HomePage() {
         )}
       </section>
 
-      {/* 6. Best Travel Deals */}
-      <section className="ym-container py-10 space-y-5">
+      {/* 8. Best Travel Deals */}
+      <section className="ym-container py-8 space-y-5">
         <div className="space-y-1">
           <h2 className="font-heading text-3xl font-bold text-forest">{t.sections.bestDeals}</h2>
           <p className="text-sm text-ink-muted">Validated server-side at checkout — no bait-and-switch totals.</p>
@@ -470,18 +703,16 @@ export default function HomePage() {
         </div>
       </section>
 
-      {/* 7. AI Trip Planner Promotion */}
+      {/* 9. AI Trip Planner Promotion */}
       <section className="ym-container py-10">
-        <div className="rounded-3xl bg-forest text-white p-8 sm:p-12 grid gap-8 lg:grid-cols-12 items-center overflow-hidden relative">
+        <div className="rounded-3xl bg-forest text-white p-8 sm:p-12 grid gap-8 lg:grid-cols-12 items-center">
           <div className="lg:col-span-7 space-y-4">
             <Badge tone="gold" className="bg-gold text-forest-dark border-0">
               <Sparkles className="h-3.5 w-3.5" />
-              Signature Feature
+              10-Step Guided Wizard
             </Badge>
             <h2 className="font-heading text-3xl sm:text-4xl font-bold leading-tight">{t.sections.plannerTitle}</h2>
-            <p className="text-cream/85 text-sm sm:text-base leading-relaxed max-w-2xl">
-              {t.sections.plannerSubtitle}
-            </p>
+            <p className="text-cream/85 text-sm sm:text-base leading-relaxed max-w-2xl">{t.sections.plannerSubtitle}</p>
             <div className="flex flex-wrap gap-3 pt-2">
               <Link to="/trip-planner">
                 <Button variant="accent" size="lg">
@@ -520,7 +751,7 @@ export default function HomePage() {
         </div>
       </section>
 
-      {/* 8. Why Choose Yatra Mitra */}
+      {/* 10. Why Choose Yatra Mitra */}
       <section className="ym-container py-10 space-y-6">
         <h2 className="font-heading text-3xl font-bold text-forest text-center">{t.sections.whyChoose}</h2>
         <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
@@ -541,7 +772,7 @@ export default function HomePage() {
         </div>
       </section>
 
-      {/* 9. Testimonials */}
+      {/* 11. Testimonials */}
       <section className="ym-container py-10 space-y-6">
         <h2 className="font-heading text-3xl font-bold text-forest">{t.sections.testimonials}</h2>
         <div className="grid gap-5 md:grid-cols-3">
@@ -549,9 +780,7 @@ export default function HomePage() {
             <Card key={r._id} className="p-6 flex flex-col justify-between gap-4">
               <div className="space-y-2.5">
                 <div className="flex items-center gap-0.5 text-gold">
-                  {Array.from({ length: r.rating }).map((_, idx) => (
-                    <Star key={idx} className="h-4 w-4 fill-gold" />
-                  ))}
+                  {Array.from({ length: r.rating }).map((_, idx) => <Star key={idx} className="h-4 w-4 fill-gold" />)}
                 </div>
                 <h3 className="font-heading font-semibold text-forest">{r.title}</h3>
                 <p className="text-sm text-ink-muted leading-relaxed">“{r.comment}”</p>
@@ -562,7 +791,7 @@ export default function HomePage() {
         </div>
       </section>
 
-      {/* 10. Newsletter */}
+      {/* 12. Newsletter */}
       <section className="ym-container py-10">
         <Card className="p-8 sm:p-10 bg-cream border-cream-dark flex flex-col md:flex-row items-center justify-between gap-6">
           <div className="space-y-1.5 max-w-lg">
@@ -570,17 +799,8 @@ export default function HomePage() {
             <p className="text-sm text-ink-muted">Seasonal route notes, off-peak destination ideas, and honest coupon drops. No spam.</p>
           </div>
           <form onSubmit={handleNewsletter} className="w-full md:w-auto flex flex-col sm:flex-row gap-2.5">
-            <Input
-              type="email"
-              required
-              value={newsletterEmail}
-              onChange={(e) => setNewsletterEmail(e.target.value)}
-              placeholder="you@example.com"
-              className="sm:w-72"
-            />
-            <Button type="submit" variant="primary" loading={newsletterStatus === 'loading'}>
-              Subscribe
-            </Button>
+            <Input type="email" required value={newsletterEmail} onChange={(e) => setNewsletterEmail(e.target.value)} placeholder="you@example.com" className="sm:w-72" />
+            <Button type="submit" variant="primary" loading={newsletterStatus === 'loading'}>Subscribe</Button>
           </form>
         </Card>
         {newsletterStatus !== 'idle' && newsletterMsg && (

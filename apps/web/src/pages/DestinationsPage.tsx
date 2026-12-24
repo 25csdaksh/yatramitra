@@ -1,9 +1,22 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { Building2, Calendar, Heart, MapPin, Palmtree, Search, Sparkles, Star, Utensils } from 'lucide-react';
+import {
+  Building2,
+  Calendar,
+  Compass,
+  Heart,
+  MapPin,
+  Palmtree,
+  Search,
+  Sparkles,
+  Star,
+  Utensils,
+  Wallet,
+} from 'lucide-react';
 import { formatINR, VIBES, type DestinationDTO } from '@yatra-mitra/shared';
 import { useAuth } from '../context/AuthContext';
+import { useDebounce } from '../hooks/useDebounce';
 import { apiRequest } from '../lib/api';
 import { DestinationMap } from '../components/ui/DestinationMap';
 import { Alert, Badge, Button, Card, EmptyState, Input, Select, Skeleton } from '../components/ui/Primitives';
@@ -11,8 +24,22 @@ import { Alert, Badge, Button, Card, EmptyState, Input, Select, Skeleton } from 
 export function DestinationsPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const [searchInput, setSearchInput] = useState(searchParams.get('search') ?? '');
+  const debouncedSearch = useDebounce(searchInput, 350);
+
   const vibe = searchParams.get('vibe') ?? '';
+  const region = searchParams.get('region') ?? '';
+  const maxBudget = searchParams.get('maxBudget') ?? '';
   const sort = searchParams.get('sort') ?? '';
+
+  useEffect(() => {
+    const current = searchParams.get('search') ?? '';
+    if (debouncedSearch !== current) {
+      const next = new URLSearchParams(searchParams);
+      if (debouncedSearch.trim()) next.set('search', debouncedSearch.trim());
+      else next.delete('search');
+      setSearchParams(next, { replace: true });
+    }
+  }, [debouncedSearch, searchParams, setSearchParams]);
 
   const { data, isLoading, error } = useQuery({
     queryKey: ['destinations', 'list', searchParams.toString()],
@@ -21,6 +48,8 @@ export function DestinationsPage() {
         query: {
           search: searchParams.get('search') ?? undefined,
           vibe: vibe || undefined,
+          region: region || undefined,
+          maxBudget: maxBudget || undefined,
           sort: sort || undefined,
           limit: 24,
         },
@@ -38,32 +67,50 @@ export function DestinationsPage() {
     <div className="ym-container py-10 space-y-6">
       <div className="space-y-2">
         <h1 className="font-heading text-3xl sm:text-4xl font-bold text-forest">Explore Indian Destinations</h1>
-        <p className="text-sm text-ink-muted">Every destination shows authentic local photography and realistic daily INR estimates.</p>
+        <p className="text-sm text-ink-muted">Filter by vibe, region, and starting budget — every card features authentic destination photography.</p>
       </div>
 
-      <Card className="p-4 flex flex-col md:flex-row gap-3 items-stretch md:items-center">
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            updateParam('search', searchInput);
-          }}
-          className="flex-1 flex gap-2"
-        >
-          <Input value={searchInput} onChange={(e) => setSearchInput(e.target.value)} placeholder="Search Goa, Ladakh, Kerala, Varanasi..." />
-          <Button type="submit" variant="primary"><Search className="h-4 w-4" /> Search</Button>
-        </form>
-        <Select value={vibe} onChange={(e) => updateParam('vibe', e.target.value)} className="md:w-48">
-          <option value="">All Vibes</option>
-          {VIBES.map((v) => (
-            <option key={v} value={v}>{v.charAt(0).toUpperCase() + v.slice(1)}</option>
-          ))}
-        </Select>
-        <Select value={sort} onChange={(e) => updateParam('sort', e.target.value)} className="md:w-48">
-          <option value="">Sort: Popular</option>
-          <option value="budget_asc">Lowest Budget</option>
-          <option value="rating">Highest Rated</option>
-          <option value="name">Name (A–Z)</option>
-        </Select>
+      <Card className="p-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-12 items-center">
+        <div className="lg:col-span-4 relative">
+          <Search className="h-4 w-4 text-ink-muted absolute left-3.5 top-3" />
+          <Input
+            value={searchInput}
+            onChange={(e) => setSearchInput(e.target.value)}
+            placeholder="Search Goa, Ladakh, Kerala, Varanasi..."
+            className="pl-10"
+            aria-label="Search destinations"
+          />
+        </div>
+        <div className="lg:col-span-2">
+          <Select aria-label="Filter by vibe" value={vibe} onChange={(e) => updateParam('vibe', e.target.value)}>
+            <option value="">All Vibes</option>
+            {VIBES.map((v) => <option key={v} value={v}>{v.charAt(0).toUpperCase() + v.slice(1)}</option>)}
+          </Select>
+        </div>
+        <div className="lg:col-span-2">
+          <Select aria-label="Filter by region" value={region} onChange={(e) => updateParam('region', e.target.value)}>
+            <option value="">All Regions</option>
+            <option value="North India">North India</option>
+            <option value="South India">South India</option>
+            <option value="West India">West India</option>
+          </Select>
+        </div>
+        <div className="lg:col-span-2">
+          <Select aria-label="Filter by max budget" value={maxBudget} onChange={(e) => updateParam('maxBudget', e.target.value)}>
+            <option value="">Any Budget</option>
+            <option value="8000">Under ₹8,000</option>
+            <option value="12000">Under ₹12,000</option>
+            <option value="18000">Under ₹18,000</option>
+          </Select>
+        </div>
+        <div className="lg:col-span-2">
+          <Select aria-label="Sort destinations" value={sort} onChange={(e) => updateParam('sort', e.target.value)}>
+            <option value="">Sort: Popular</option>
+            <option value="budget_asc">Lowest Budget</option>
+            <option value="rating">Highest Rated</option>
+            <option value="name">Name (A–Z)</option>
+          </Select>
+        </div>
       </Card>
 
       {error && <Alert tone="error">Could not load destinations. Please try again.</Alert>}
@@ -75,7 +122,7 @@ export function DestinationsPage() {
       ) : (data?.data ?? []).length === 0 ? (
         <EmptyState
           title="No destinations matched"
-          description="Try clearing your vibe filter or searching a different Indian region."
+          description="Try clearing your vibe, region, or budget filter."
           action={<Button onClick={() => { setSearchInput(''); setSearchParams({}); }}>Reset filters</Button>}
         />
       ) : (
@@ -127,10 +174,21 @@ export function DestinationDetailPage() {
       }>(`/destinations/${slug}`),
   });
 
+  const { data: nearbyData } = useQuery({
+    queryKey: ['destinations', 'nearby', data?.data?.destination?.region],
+    enabled: Boolean(data?.data?.destination?.region),
+    queryFn: () =>
+      apiRequest<DestinationDTO[]>('/destinations', {
+        query: { region: data!.data.destination.region, limit: 4 },
+      }),
+  });
+
   if (isLoading) return <div className="ym-container py-10 space-y-4"><Skeleton className="h-80 w-full rounded-3xl" /><Skeleton className="h-48 w-full" /></div>;
   if (error || !data?.data) return <div className="ym-container py-12"><Alert tone="error">Destination not found.</Alert></div>;
 
   const { destination, hotels, packages, reviews } = data.data;
+  const nearby = (nearbyData?.data ?? []).filter((d) => d.slug !== destination.slug).slice(0, 3);
+  const galleryImages = [destination.imageUrl, ...hotels.map((h) => h.images[0]).filter(Boolean)].slice(0, 3);
 
   const saveFavorite = async () => {
     try {
@@ -187,18 +245,33 @@ export function DestinationDetailPage() {
                 <p className="font-semibold text-forest mt-1">{destination.bestTimeToVisit}</p>
               </div>
               <div className="p-3.5 rounded-xl bg-muted border border-border">
-                <span className="text-xs text-ink-muted">Ideal Duration</span>
+                <span className="text-xs text-ink-muted flex items-center gap-1"><Compass className="h-3.5 w-3.5 text-forest" /> Recommended Stay</span>
                 <p className="font-semibold text-forest mt-1">{destination.idealDurationDays} Days</p>
               </div>
               <div className="p-3.5 rounded-xl bg-muted border border-border">
-                <span className="text-xs text-ink-muted">Avg. Daily Cost</span>
-                <p className="font-semibold text-forest mt-1">{formatINR(destination.averageDailyCostPaise)} / day</p>
+                <span className="text-xs text-ink-muted flex items-center gap-1"><Wallet className="h-3.5 w-3.5 text-forest" /> Est. Budget</span>
+                <p className="font-semibold text-forest mt-1">{formatINR(destination.startingBudgetPaise)} ({formatINR(destination.averageDailyCostPaise)}/day)</p>
               </div>
             </div>
           </Card>
 
+          {/* Gallery */}
+          {galleryImages.length > 0 && (
+            <div className="space-y-3">
+              <h3 className="font-heading text-xl font-semibold text-forest">Destination & Stay Gallery</h3>
+              <div className="grid gap-3 sm:grid-cols-3">
+                {galleryImages.map((img, i) => (
+                  <div key={i} className="aspect-[4/3] rounded-2xl overflow-hidden border border-border">
+                    <img src={img} alt={`${destination.name} view ${i + 1}`} loading="lazy" className="h-full w-full object-cover" />
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* Attractions & Activities */}
           <Card className="p-6 space-y-3">
-            <h3 className="font-heading text-xl font-semibold text-forest">Top Highlights</h3>
+            <h3 className="font-heading text-xl font-semibold text-forest">Popular Attractions & Activities</h3>
             <div className="flex flex-wrap gap-2">
               {destination.highlights.map((h) => <Badge key={h} tone="cream">{h}</Badge>)}
             </div>
@@ -214,7 +287,7 @@ export function DestinationDetailPage() {
 
           {hotels.length > 0 && (
             <div className="space-y-3">
-              <h3 className="font-heading text-xl font-semibold text-forest flex items-center gap-2"><Building2 className="h-5 w-5 text-gold-dark" /> Verified Demo Stays in {destination.name}</h3>
+              <h3 className="font-heading text-xl font-semibold text-forest flex items-center gap-2"><Building2 className="h-5 w-5 text-gold-dark" /> Nearby Stays in {destination.name}</h3>
               <div className="grid gap-4 sm:grid-cols-2">
                 {hotels.map((h) => (
                   <Link key={h._id} to={`/hotels/${h.slug}`} className="bg-white border border-border rounded-2xl p-4 flex gap-3 hover:border-forest transition">
@@ -232,7 +305,7 @@ export function DestinationDetailPage() {
 
           {packages.length > 0 && (
             <div className="space-y-3">
-              <h3 className="font-heading text-xl font-semibold text-forest flex items-center gap-2"><Palmtree className="h-5 w-5 text-gold-dark" /> Packages Including {destination.name}</h3>
+              <h3 className="font-heading text-xl font-semibold text-forest flex items-center gap-2"><Palmtree className="h-5 w-5 text-gold-dark" /> Related Holiday Packages</h3>
               <div className="grid gap-4 sm:grid-cols-2">
                 {packages.map((p) => (
                   <Link key={p._id} to={`/packages/${p.slug}`} className="bg-white border border-border rounded-2xl p-4 flex gap-3 hover:border-forest transition">
@@ -241,6 +314,23 @@ export function DestinationDetailPage() {
                       <h4 className="font-semibold text-forest line-clamp-1">{p.title}</h4>
                       <p className="text-xs text-ink-muted">{p.durationDays} Days</p>
                       <p className="font-heading font-bold text-forest mt-2">{formatINR(p.pricePerPersonPaise)}</p>
+                    </div>
+                  </Link>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {nearby.length > 0 && (
+            <div className="space-y-3">
+              <h3 className="font-heading text-xl font-semibold text-forest">Nearby Destinations in {destination.region}</h3>
+              <div className="grid gap-4 sm:grid-cols-3">
+                {nearby.map((nd) => (
+                  <Link key={nd._id} to={`/destinations/${nd.slug}`} className="bg-white border border-border rounded-2xl overflow-hidden hover:border-forest transition">
+                    <img src={nd.imageUrl} alt={nd.name} loading="lazy" className="h-28 w-full object-cover" />
+                    <div className="p-3">
+                      <h4 className="font-heading font-semibold text-forest">{nd.name}</h4>
+                      <p className="text-xs text-ink-muted">From {formatINR(nd.startingBudgetPaise)}</p>
                     </div>
                   </Link>
                 ))}

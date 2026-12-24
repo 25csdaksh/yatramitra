@@ -248,6 +248,26 @@ export function BookingCheckoutModal({
         </div>
       ) : (
         <div className="space-y-5">
+          {/* Step Progress Bar */}
+          <div className="grid grid-cols-3 gap-2 text-center text-xs font-semibold">
+            {([
+              ['details', '1. Travellers'],
+              ['payment', '2. Payment'],
+              ['done', '3. Confirmed'],
+            ] as const).map(([key, label]) => (
+              <div
+                key={key}
+                className={`py-2 rounded-xl border ${
+                  step === key
+                    ? 'bg-forest text-white border-forest'
+                    : 'bg-muted/60 text-ink-muted border-border'
+                }`}
+              >
+                {label}
+              </div>
+            ))}
+          </div>
+
           <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-cream p-4 border border-cream-dark">
             <div>
               <h4 className="font-heading font-semibold text-forest">{payload.title}</h4>

@@ -1,18 +1,25 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { Link, NavLink, useParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Bell,
   Briefcase,
+  CalendarClock,
+  CheckCircle2,
   CreditCard,
   Download,
+  Eye,
   Heart,
   HelpCircle,
   LayoutDashboard,
   Map,
+  Palmtree,
+  RotateCcw,
+  Search,
   Settings,
   Trash2,
   User,
+  XCircle,
 } from 'lucide-react';
 import { formatINR, formatISTDate, type BookingSummaryDTO } from '@yatra-mitra/shared';
 import { useAuth } from '../context/AuthContext';
@@ -22,30 +29,36 @@ import { Alert, Badge, Button, Card, EmptyState, Field, Input, Modal, Select, Sk
 const NAV = [
   { key: 'overview', label: 'Overview', icon: LayoutDashboard, to: '/dashboard' },
   { key: 'bookings', label: 'My Bookings', icon: Briefcase, to: '/dashboard/bookings' },
+  { key: 'upcoming', label: 'Upcoming Trips', icon: CalendarClock, to: '/dashboard/upcoming' },
+  { key: 'past', label: 'Past Trips', icon: CheckCircle2, to: '/dashboard/past' },
+  { key: 'cancelled', label: 'Cancelled Trips', icon: XCircle, to: '/dashboard/cancelled' },
+  { key: 'saved-destinations', label: 'Saved Destinations', icon: Heart, to: '/dashboard/saved-destinations' },
+  { key: 'saved-packages', label: 'Saved Packages', icon: Palmtree, to: '/dashboard/saved-packages' },
   { key: 'itineraries', label: 'My Itineraries', icon: Map, to: '/dashboard/itineraries' },
-  { key: 'saved', label: 'Saved Items', icon: Heart, to: '/dashboard/saved' },
-  { key: 'payments', label: 'Payments & Refunds', icon: CreditCard, to: '/dashboard/payments' },
+  { key: 'payments', label: 'Payments', icon: CreditCard, to: '/dashboard/payments' },
+  { key: 'refunds', label: 'Refunds', icon: RotateCcw, to: '/dashboard/refunds' },
   { key: 'notifications', label: 'Notifications', icon: Bell, to: '/dashboard/notifications' },
   { key: 'support', label: 'Support', icon: HelpCircle, to: '/dashboard/support' },
-  { key: 'profile', label: 'Profile & Settings', icon: User, to: '/dashboard/profile' },
+  { key: 'profile', label: 'Profile', icon: User, to: '/dashboard/profile' },
+  { key: 'settings', label: 'Settings', icon: Settings, to: '/dashboard/settings' },
 ];
 
 export default function DashboardPage() {
   const { section = 'overview' } = useParams();
-  const { user, refreshUser } = useAuth();
+  const { user, refreshUser, language, setLanguage } = useAuth();
   const qc = useQueryClient();
 
-  const [bookingScope, setBookingScope] = useState<'all' | 'upcoming' | 'past' | 'cancelled'>('all');
+  const [bookingSearch, setBookingSearch] = useState('');
+  const [bookingTypeFilter, setBookingTypeFilter] = useState('');
+  const [detailBooking, setDetailBooking] = useState<BookingSummaryDTO | null>(null);
   const [cancelTarget, setCancelTarget] = useState<BookingSummaryDTO | null>(null);
   const [cancelReason, setCancelReason] = useState('Change in travel plans');
   const [toast, setToast] = useState('');
 
-  // Support ticket form
   const [ticketSubject, setTicketSubject] = useState('');
   const [ticketCategory, setTicketCategory] = useState('booking');
   const [ticketMessage, setTicketMessage] = useState('');
 
-  // Profile state
   const [fullName, setFullName] = useState(user?.fullName ?? '');
   const [phone, setPhone] = useState(user?.phone ?? '');
   const [city, setCity] = useState(user?.city ?? '');
@@ -60,11 +73,20 @@ export default function DashboardPage() {
     }
   }, [user]);
 
+  const apiScope =
+    section === 'upcoming'
+      ? 'upcoming'
+      : section === 'past'
+        ? 'past'
+        : section === 'cancelled'
+          ? 'cancelled'
+          : undefined;
+
   const { data: bookingsData, isLoading: bLoad } = useQuery({
-    queryKey: ['my-bookings', bookingScope],
+    queryKey: ['my-bookings', apiScope ?? 'all'],
     queryFn: () =>
       apiRequest<BookingSummaryDTO[]>('/bookings', {
-        query: { scope: bookingScope === 'all' ? undefined : bookingScope, limit: 30 },
+        query: { scope: apiScope, limit: 50 },
       }),
   });
 
@@ -105,6 +127,21 @@ export default function DashboardPage() {
     return 'neutral';
   };
 
+  const filteredBookings = useMemo(() => {
+    const list = bookingsData?.data ?? [];
+    return list.filter((b) => {
+      if (bookingTypeFilter && b.bookingType !== bookingTypeFilter) return false;
+      if (bookingSearch.trim()) {
+        const q = bookingSearch.toLowerCase();
+        return (
+          b.bookingReference.toLowerCase().includes(q) ||
+          b.itemSnapshot.title.toLowerCase().includes(q)
+        );
+      }
+      return true;
+    });
+  }, [bookingsData, bookingSearch, bookingTypeFilter]);
+
   const handleCancelBooking = async (e: FormEvent) => {
     e.preventDefault();
     if (!cancelTarget) return;
@@ -127,7 +164,7 @@ export default function DashboardPage() {
     try {
       await apiRequest('/users/profile', {
         method: 'PATCH',
-        body: JSON.stringify({ fullName, phone, city, state: stateName }),
+        body: JSON.stringify({ fullName, phone, city, state: stateName, preferredLanguage: language }),
       });
       setToast('Profile updated successfully.');
       await refreshUser();
@@ -155,7 +192,11 @@ export default function DashboardPage() {
   const bookings = bookingsData?.data ?? [];
   const trips = tripsData?.data ?? [];
   const favs = favsData?.data ?? [];
+  const savedDestinations = favs.filter((f) => f.itemType === 'destination');
+  const savedPackages = favs.filter((f) => f.itemType === 'package');
   const unreadCount = notifData?.data?.unreadCount ?? 0;
+
+  const isBookingSection = ['bookings', 'upcoming', 'past', 'cancelled'].includes(section);
 
   return (
     <div className="ym-container py-8">
@@ -176,13 +217,13 @@ export default function DashboardPage() {
                 to={to}
                 end={key === 'overview'}
                 className={({ isActive }) =>
-                  `flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm font-medium transition ${
+                  `flex items-center justify-between px-3.5 py-2 rounded-xl text-sm font-medium transition ${
                     isActive ? 'bg-forest text-white' : 'text-ink-muted hover:bg-cream hover:text-forest'
                   }`
                 }
               >
                 <span className="inline-flex items-center gap-2.5">
-                  <Icon className="h-4 w-4" />
+                  <Icon className="h-4 w-4 shrink-0" />
                   {label}
                 </span>
                 {key === 'notifications' && unreadCount > 0 && (
@@ -194,13 +235,13 @@ export default function DashboardPage() {
         </aside>
 
         {/* Main Content */}
-        <main className="lg:col-span-9 space-y-6">
+        <main className="lg:col-span-9 space-y-6 min-w-0">
           {toast && <Alert tone="success">{toast}</Alert>}
 
           {section === 'overview' && (
             <>
               <h1 className="font-heading text-3xl font-bold text-forest">Dashboard Overview</h1>
-              <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+              <div className="grid gap-4 grid-cols-2 lg:grid-cols-4">
                 <Card className="p-5"><p className="text-xs text-ink-muted">Total Bookings</p><p className="font-heading text-3xl font-bold text-forest mt-1">{bookings.length}</p></Card>
                 <Card className="p-5"><p className="text-xs text-ink-muted">Saved Itineraries</p><p className="font-heading text-3xl font-bold text-forest mt-1">{trips.length}</p></Card>
                 <Card className="p-5"><p className="text-xs text-ink-muted">Saved Places & Tours</p><p className="font-heading text-3xl font-bold text-forest mt-1">{favs.length}</p></Card>
@@ -217,8 +258,8 @@ export default function DashboardPage() {
                   <div className="space-y-2.5">
                     {bookings.slice(0, 4).map((b) => (
                       <div key={b._id} className="p-3.5 rounded-xl border border-border flex flex-wrap items-center justify-between gap-2">
-                        <div>
-                          <p className="font-semibold text-sm text-forest">{b.itemSnapshot.title}</p>
+                        <div className="min-w-0">
+                          <p className="font-semibold text-sm text-forest truncate">{b.itemSnapshot.title}</p>
                           <p className="text-xs text-ink-muted">{b.bookingReference} · {b.travelDate}</p>
                         </div>
                         <div className="flex items-center gap-2">
@@ -233,32 +274,48 @@ export default function DashboardPage() {
             </>
           )}
 
-          {section === 'bookings' && (
+          {isBookingSection && (
             <div className="space-y-5">
               <div className="flex flex-wrap items-center justify-between gap-3">
-                <h1 className="font-heading text-3xl font-bold text-forest">My Bookings & Invoices</h1>
-                <div className="flex flex-wrap gap-1.5">
-                  {(['all', 'upcoming', 'past', 'cancelled'] as const).map((s) => (
-                    <button
-                      key={s}
-                      type="button"
-                      onClick={() => setBookingScope(s)}
-                      className={`px-3 py-1.5 rounded-full text-xs font-semibold cursor-pointer capitalize ${
-                        bookingScope === s ? 'bg-forest text-white' : 'bg-white border border-border text-ink-muted'
-                      }`}
-                    >
-                      {s}
-                    </button>
-                  ))}
-                </div>
+                <h1 className="font-heading text-3xl font-bold text-forest capitalize">
+                  {section === 'bookings' ? 'My Bookings' : `${section} Trips`}
+                </h1>
               </div>
 
-              {bLoad ? <Skeleton className="h-44" /> : bookings.length === 0 ? (
-                <EmptyState icon={<Briefcase className="h-6 w-6" />} title="No bookings in this view" description="Start exploring hotels, flights, buses, trains, cabs, or holiday packages." action={<Link to="/hotels"><Button variant="accent">Explore Stays</Button></Link>} />
+              <Card className="p-4 flex flex-col sm:flex-row gap-3">
+                <div className="relative flex-1">
+                  <Search className="h-4 w-4 text-ink-muted absolute left-3.5 top-3" />
+                  <Input
+                    value={bookingSearch}
+                    onChange={(e) => setBookingSearch(e.target.value)}
+                    placeholder="Search by reference or service name..."
+                    className="pl-10"
+                  />
+                </div>
+                <Select value={bookingTypeFilter} onChange={(e) => setBookingTypeFilter(e.target.value)} className="sm:w-44">
+                  <option value="">All Categories</option>
+                  <option value="flight">Flights</option>
+                  <option value="hotel">Hotels</option>
+                  <option value="train">Trains</option>
+                  <option value="bus">Buses</option>
+                  <option value="cab">Cabs</option>
+                  <option value="package">Packages</option>
+                </Select>
+              </Card>
+
+              {bLoad ? (
+                <Skeleton className="h-44" />
+              ) : filteredBookings.length === 0 ? (
+                <EmptyState
+                  icon={<Briefcase className="h-6 w-6" />}
+                  title="No bookings found"
+                  description="Try adjusting your search or explore our travel categories to make a demo booking."
+                  action={<Link to="/hotels"><Button variant="accent">Explore Stays</Button></Link>}
+                />
               ) : (
-                bookings.map((b) => (
+                filteredBookings.map((b) => (
                   <Card key={b._id} className="p-5 flex flex-col md:flex-row justify-between gap-4">
-                    <div className="space-y-1.5">
+                    <div className="space-y-1.5 min-w-0">
                       <div className="flex flex-wrap items-center gap-2">
                         <Badge tone="cream" className="uppercase">{b.bookingType}</Badge>
                         <Badge tone={statusTone(b.status)}>{b.status.replace(/_/g, ' ')}</Badge>
@@ -270,12 +327,15 @@ export default function DashboardPage() {
                     <div className="text-right space-y-2 shrink-0">
                       <p className="font-heading text-xl font-bold text-forest">{formatINR(b.pricing.totalAmountPaise)}</p>
                       <div className="flex flex-wrap justify-end gap-2">
+                        <Button size="sm" variant="ghost" onClick={() => setDetailBooking(b)}>
+                          <Eye className="h-3.5 w-3.5" /> Details
+                        </Button>
                         <Button
                           size="sm"
                           variant="outline"
                           onClick={() => downloadProtectedPdf(`/bookings/${b._id}/invoice`, `YatraMitra-${b.bookingReference}.pdf`)}
                         >
-                          <Download className="h-3.5 w-3.5" /> Invoice PDF
+                          <Download className="h-3.5 w-3.5" /> Invoice
                         </Button>
                         {!['cancelled', 'refund_pending', 'refunded'].includes(b.status) && (
                           <Button size="sm" variant="danger" onClick={() => setCancelTarget(b)}>Cancel</Button>
@@ -287,6 +347,55 @@ export default function DashboardPage() {
               )}
             </div>
           )}
+
+          {(section === 'saved' || section === 'saved-destinations' || section === 'saved-packages') && (() => {
+            const list =
+              section === 'saved-destinations'
+                ? savedDestinations
+                : section === 'saved-packages'
+                  ? savedPackages
+                  : favs;
+            const heading =
+              section === 'saved-destinations'
+                ? 'Saved Destinations'
+                : section === 'saved-packages'
+                  ? 'Saved Holiday Packages'
+                  : 'Saved Destinations & Packages';
+            return (
+              <div className="space-y-4">
+                <h1 className="font-heading text-3xl font-bold text-forest">{heading}</h1>
+                {list.length === 0 ? (
+                  <EmptyState title="Nothing saved here yet" description="Tap Save on any destination or package to bookmark it for later." />
+                ) : (
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    {list.map((f) => (
+                      <Card key={f._id} className="p-4 flex items-center gap-3">
+                        {f.imageUrl && <img src={f.imageUrl} alt={f.title} className="h-16 w-20 rounded-xl object-cover shrink-0" />}
+                        <div className="flex-1 min-w-0">
+                          <Badge tone="neutral">{f.itemType}</Badge>
+                          <Link to={f.itemType === 'package' ? `/packages/${f.slug}` : `/destinations/${f.slug}`} className="block font-semibold text-forest truncate hover:underline">
+                            {f.title}
+                          </Link>
+                          {f.subtitle && <p className="text-xs text-ink-muted truncate">{f.subtitle}</p>}
+                        </div>
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            await apiRequest(`/favorites/${f._id}`, { method: 'DELETE' });
+                            await qc.invalidateQueries({ queryKey: ['my-favorites'] });
+                          }}
+                          className="p-2 text-red-700 hover:bg-red-50 rounded-lg cursor-pointer"
+                          aria-label="Remove saved item"
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </button>
+                      </Card>
+                    ))}
+                  </div>
+                )}
+              </div>
+            );
+          })()}
 
           {section === 'itineraries' && (
             <div className="space-y-4">
@@ -316,45 +425,11 @@ export default function DashboardPage() {
             </div>
           )}
 
-          {section === 'saved' && (
-            <div className="space-y-4">
-              <h1 className="font-heading text-3xl font-bold text-forest">Saved Destinations & Packages</h1>
-              {favs.length === 0 ? (
-                <EmptyState title="Nothing saved yet" description="Tap Save on any destination or holiday package to bookmark it here." />
-              ) : (
-                <div className="grid gap-4 sm:grid-cols-2">
-                  {favs.map((f) => (
-                    <Card key={f._id} className="p-4 flex items-center gap-3">
-                      {f.imageUrl && <img src={f.imageUrl} alt={f.title} className="h-16 w-20 rounded-xl object-cover" />}
-                      <div className="flex-1 min-w-0">
-                        <Badge tone="neutral">{f.itemType}</Badge>
-                        <h4 className="font-semibold text-forest truncate">{f.title}</h4>
-                        {f.subtitle && <p className="text-xs text-ink-muted truncate">{f.subtitle}</p>}
-                      </div>
-                      <button
-                        type="button"
-                        onClick={async () => {
-                          await apiRequest(`/favorites/${f._id}`, { method: 'DELETE' });
-                          await qc.invalidateQueries({ queryKey: ['my-favorites'] });
-                        }}
-                        className="p-2 text-red-700 hover:bg-red-50 rounded-lg cursor-pointer"
-                        aria-label="Remove saved item"
-                      >
-                        <Trash2 className="h-4 w-4" />
-                      </button>
-                    </Card>
-                  ))}
-                </div>
-              )}
-            </div>
-          )}
-
           {section === 'payments' && (
-            <div className="space-y-6">
-              <h1 className="font-heading text-3xl font-bold text-forest">Payments & Refund Status</h1>
+            <div className="space-y-4">
+              <h1 className="font-heading text-3xl font-bold text-forest">Payments History</h1>
               <Card className="p-5 overflow-x-auto">
-                <h3 className="font-heading font-semibold text-forest mb-3">Payment Transactions</h3>
-                <table className="w-full text-sm">
+                <table className="w-full text-sm min-w-[540px]">
                   <thead><tr className="border-b border-border text-left text-xs text-ink-muted"><th className="py-2">Order ID</th><th>Booking</th><th>Amount</th><th>Status</th><th>Date</th></tr></thead>
                   <tbody>
                     {(paymentsData?.data ?? []).map((p) => (
@@ -369,13 +444,18 @@ export default function DashboardPage() {
                   </tbody>
                 </table>
               </Card>
+            </div>
+          )}
+
+          {section === 'refunds' && (
+            <div className="space-y-4">
+              <h1 className="font-heading text-3xl font-bold text-forest">Refund Status</h1>
               <Card className="p-5 space-y-3">
-                <h3 className="font-heading font-semibold text-forest">Refund Requests</h3>
                 {(refundsData?.data ?? []).length === 0 ? (
-                  <p className="text-xs text-ink-muted">No refunds initiated.</p>
+                  <p className="text-sm text-ink-muted">No refund requests initiated.</p>
                 ) : (
                   (refundsData?.data ?? []).map((r) => (
-                    <div key={r._id} className="p-3 rounded-xl border border-border flex justify-between items-center text-sm">
+                    <div key={r._id} className="p-3.5 rounded-xl border border-border flex flex-wrap justify-between items-center gap-2 text-sm">
                       <div>
                         <p className="font-semibold text-forest">{r.bookingId?.bookingReference} · {formatINR(r.amountPaise)}</p>
                         <p className="text-xs text-ink-muted">{r.reason}</p>
@@ -450,8 +530,8 @@ export default function DashboardPage() {
           {section === 'profile' && (
             <Card className="p-6 space-y-5">
               <div className="flex items-center gap-2">
-                <Settings className="h-5 w-5 text-forest" />
-                <h1 className="font-heading text-2xl font-bold text-forest">Profile & Account Settings</h1>
+                <User className="h-5 w-5 text-forest" />
+                <h1 className="font-heading text-2xl font-bold text-forest">My Profile</h1>
               </div>
               <form onSubmit={handleProfileSave} className="grid gap-4 sm:grid-cols-2">
                 <Field label="Full Name"><Input value={fullName} onChange={(e) => setFullName(e.target.value)} required /></Field>
@@ -464,9 +544,62 @@ export default function DashboardPage() {
               </form>
             </Card>
           )}
+
+          {section === 'settings' && (
+            <Card className="p-6 space-y-5">
+              <div className="flex items-center gap-2">
+                <Settings className="h-5 w-5 text-forest" />
+                <h1 className="font-heading text-2xl font-bold text-forest">Account Settings</h1>
+              </div>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <Field label="Preferred Display Language">
+                  <Select value={language} onChange={(e) => setLanguage(e.target.value as 'en' | 'gu' | 'hi')}>
+                    <option value="en">English</option>
+                    <option value="gu">ગુજરાતી (Gujarati)</option>
+                    <option value="hi">हिन्दी (Hindi)</option>
+                  </Select>
+                </Field>
+                <Field label="Currency & Timezone">
+                  <Input value="INR (₹) · Asia/Kolkata (IST)" disabled />
+                </Field>
+              </div>
+              <Button variant="primary" onClick={handleProfileSave}>Save Preferences</Button>
+            </Card>
+          )}
         </main>
       </div>
 
+      {/* Booking Details Modal */}
+      <Modal open={Boolean(detailBooking)} title={`Booking Details · ${detailBooking?.bookingReference ?? ''}`} onClose={() => setDetailBooking(null)}>
+        {detailBooking && (
+          <div className="space-y-4 text-sm">
+            <div className="flex items-center justify-between">
+              <Badge tone="cream" className="uppercase">{detailBooking.bookingType}</Badge>
+              <Badge tone={statusTone(detailBooking.status)}>{detailBooking.status.replace(/_/g, ' ')}</Badge>
+            </div>
+            <div>
+              <h4 className="font-heading font-bold text-forest text-lg">{detailBooking.itemSnapshot.title}</h4>
+              <p className="text-xs text-ink-muted">{detailBooking.itemSnapshot.subtitle}</p>
+              <p className="text-xs text-ink-muted mt-1">Travel Date: <strong>{detailBooking.travelDate}</strong></p>
+            </div>
+            <Card className="p-4 bg-muted/50 space-y-1.5">
+              <div className="flex justify-between"><span>Base Fare</span><span>{formatINR(detailBooking.pricing.baseAmountPaise)}</span></div>
+              <div className="flex justify-between"><span>Taxes & Fees</span><span>{formatINR(detailBooking.pricing.taxesAndFeesPaise)}</span></div>
+              <div className="flex justify-between text-emerald-700"><span>Discount</span><span>- {formatINR(detailBooking.pricing.discountPaise)}</span></div>
+              <div className="flex justify-between pt-2 border-t border-border font-heading font-bold text-forest">
+                <span>Total</span><span>{formatINR(detailBooking.pricing.totalAmountPaise)}</span>
+              </div>
+            </Card>
+            <div className="flex justify-end gap-2">
+              <Button variant="primary" onClick={() => downloadProtectedPdf(`/bookings/${detailBooking._id}/invoice`, `YatraMitra-${detailBooking.bookingReference}.pdf`)}>
+                <Download className="h-4 w-4" /> Download Invoice PDF
+              </Button>
+            </div>
+          </div>
+        )}
+      </Modal>
+
+      {/* Cancel Modal */}
       <Modal open={Boolean(cancelTarget)} title={`Cancel ${cancelTarget?.bookingReference ?? ''}`} onClose={() => setCancelTarget(null)}>
         <form onSubmit={handleCancelBooking} className="space-y-4">
           <p className="text-sm text-ink-muted">Cancelling releases reserved demo inventory and creates an 85% demo refund request for captured payments.</p>

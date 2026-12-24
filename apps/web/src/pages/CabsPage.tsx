@@ -32,10 +32,11 @@ interface CabItem {
 
 export default function CabsPage() {
   const [sp] = useSearchParams();
-  const [tripType, setTripType] = useState('outstation_one_way');
+  const [tripType, setTripType] = useState(sp.get('tripType') ?? 'outstation_one_way');
   const [pickupCity, setPickupCity] = useState(sp.get('pickupCity') ?? 'Ahmedabad');
   const [dropCity, setDropCity] = useState(sp.get('dropCity') ?? 'Udaipur');
-  const [pickupDate, setPickupDate] = useState(new Date(Date.now() + 3 * 86400000).toISOString().slice(0, 10));
+  const [pickupDate, setPickupDate] = useState(sp.get('pickupDate') ?? new Date(Date.now() + 3 * 86400000).toISOString().slice(0, 10));
+  const [pickupTime, setPickupTime] = useState(sp.get('pickupTime') ?? '09:00');
   const [distanceKm, setDistanceKm] = useState(260);
   const [vehicleFilter, setVehicleFilter] = useState('');
   const [checkout, setCheckout] = useState<CheckoutPayload | null>(null);
@@ -66,7 +67,7 @@ export default function CabsPage() {
       </div>
 
       <Card className="p-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-12 items-end">
-        <div className="lg:col-span-3">
+        <div className="lg:col-span-2">
           <label className="text-[11px] font-semibold uppercase text-ink-muted block mb-1">Trip Type</label>
           <Select value={tripType} onChange={(e) => setTripType(e.target.value)}>
             {CAB_TRIP_TYPES.map((t) => <option key={t} value={t}>{t.replace(/_/g, ' ')}</option>)}
@@ -83,6 +84,10 @@ export default function CabsPage() {
         <div className="lg:col-span-2">
           <label className="text-[11px] font-semibold uppercase text-ink-muted block mb-1">Pickup Date</label>
           <Input type="date" value={pickupDate} onChange={(e) => setPickupDate(e.target.value)} />
+        </div>
+        <div className="lg:col-span-1">
+          <label className="text-[11px] font-semibold uppercase text-ink-muted block mb-1">Time</label>
+          <Input type="time" value={pickupTime} onChange={(e) => setPickupTime(e.target.value)} />
         </div>
         <div className="lg:col-span-1">
           <label className="text-[11px] font-semibold uppercase text-ink-muted block mb-1">Est. km</label>
@@ -143,7 +148,7 @@ export default function CabsPage() {
                     bookingType: 'cab',
                     itemId: cab._id,
                     title: `${cab.vehicleType.toUpperCase()} — ${cab.modelName}`,
-                    subtitle: `${pickupCity} → ${dropCity} (${cab.estimate.distanceKm} km)`,
+                    subtitle: `${pickupCity} → ${dropCity} at ${pickupTime} (${cab.estimate.distanceKm} km)`,
                     travelDate: pickupDate,
                     pickupLocation: pickupCity,
                     dropLocation: dropCity,

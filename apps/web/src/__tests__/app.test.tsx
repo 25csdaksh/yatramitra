@@ -5,8 +5,9 @@ import { describe, expect, it, vi, beforeEach } from 'vitest';
 import { formatDuration, formatINR, rupeesToPaise } from '@yatra-mitra/shared';
 import { AuthProvider } from '../context/AuthContext';
 import { Navbar } from '../components/layout/Navbar';
-import { LoginPage } from '../pages/AuthPages';
+import { LoginPage, RegisterPage } from '../pages/AuthPages';
 import HomePage from '../pages/HomePage';
+import TripPlannerPage from '../pages/TripPlannerPage';
 
 function renderWithProviders(ui: React.ReactNode) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -19,7 +20,7 @@ function renderWithProviders(ui: React.ReactNode) {
   );
 }
 
-describe('Yatra Mitra Frontend', () => {
+describe('Yatra Mitra Frontend — Phase 02 Suite', () => {
   beforeEach(() => {
     vi.stubGlobal(
       'fetch',
@@ -42,7 +43,7 @@ describe('Yatra Mitra Frontend', () => {
     expect(formatDuration(45)).toBe('45m');
   });
 
-  it('switches UI language in Navbar between English, Gujarati, and Hindi', async () => {
+  it('switches UI language in Navbar and opens mobile drawer', () => {
     renderWithProviders(<Navbar />);
     expect(screen.getByText('Flights')).toBeInTheDocument();
 
@@ -52,19 +53,52 @@ describe('Yatra Mitra Frontend', () => {
 
     fireEvent.change(selector, { target: { value: 'hi' } });
     expect(screen.getByText('फ़्लाइट्स')).toBeInTheDocument();
+
+    const mobileBtn = screen.getByLabelText('Toggle navigation menu');
+    fireEvent.click(mobileBtn);
+    expect(mobileBtn).toHaveAttribute('aria-expanded', 'true');
   });
 
-  it('renders Homepage hero heading, search tabs, and demo badge', () => {
+  it('renders Homepage hero and switches category search fields dynamically', () => {
     renderWithProviders(<HomePage />);
     expect(screen.getByRole('heading', { name: /Explore More\. Spend Smarter\./i })).toBeInTheDocument();
-    expect(screen.getByRole('tab', { name: /Flights/i })).toBeInTheDocument();
-    expect(screen.getByRole('tab', { name: /Hotels/i })).toBeInTheDocument();
-    expect(screen.getByText(/Demo Mode/i)).toBeInTheDocument();
+
+    // Hotels tab displays Check-in / Check-out / Rooms / Guests
+    fireEvent.click(screen.getByRole('tab', { name: /Hotels/i }));
+    expect(screen.getByText('Check-in')).toBeInTheDocument();
+    expect(screen.getByText('Check-out')).toBeInTheDocument();
+    expect(screen.getByText('Rooms')).toBeInTheDocument();
+
+    // Cabs tab displays Pickup / Time / Trip Type
+    fireEvent.click(screen.getByRole('tab', { name: /Cabs/i }));
+    expect(screen.getByText('Trip Type')).toBeInTheDocument();
+    expect(screen.getByText('Time')).toBeInTheDocument();
   });
 
-  it('validates empty LoginPage submit without crashing', async () => {
+  it('validates LoginPage and supports password visibility toggle & strength meter on RegisterPage', async () => {
     renderWithProviders(<LoginPage />);
+    const toggleBtn = screen.getByLabelText('Show password');
+    fireEvent.click(toggleBtn);
+    expect(screen.getByLabelText('Hide password')).toBeInTheDocument();
+
     fireEvent.click(screen.getByRole('button', { name: /Sign in/i }));
     expect(await screen.findByText(/valid email/i)).toBeInTheDocument();
+
+    renderWithProviders(<RegisterPage />);
+    const pwdInput = screen.getByPlaceholderText('Create a strong password');
+    fireEvent.change(pwdInput, { target: { value: 'Strong@123' } });
+    expect(screen.getByText('Uppercase')).toBeInTheDocument();
+    expect(screen.getByText('Symbol')).toBeInTheDocument();
+  });
+
+  it('navigates through the 10-step AI Trip Planner wizard', () => {
+    renderWithProviders(<TripPlannerPage />);
+    expect(screen.getByText('Step 1 of 10')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /Next/i }));
+    expect(screen.getByText('Step 2 of 10')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /Back/i }));
+    expect(screen.getByText('Step 1 of 10')).toBeInTheDocument();
   });
 });
