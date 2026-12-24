@@ -17,6 +17,8 @@ import {
 } from '../models/index.js';
 import { Errors } from '../utils/errors.js';
 import { sendSuccess } from '../utils/response.js';
+import { buildTrustedFrontendUrl, sendTransactionalEmail } from '../services/emailProvider.js';
+import { supportTicketAckTemplate } from '../services/emailTemplates.js';
 
 export const userRouter = Router();
 
@@ -210,6 +212,24 @@ userRouter.post('/support', authenticate, validate({ body: createSupportTicketSc
         },
       ],
     });
+    try {
+      const ackTpl = supportTicketAckTemplate({
+        fullName: req.auth!.fullName,
+        ticketNumber,
+        subject: req.body.subject,
+        category: req.body.category,
+        priority: req.body.priority,
+        supportUrl: buildTrustedFrontendUrl('/dashboard/support'),
+      });
+      await sendTransactionalEmail({
+        to: req.auth!.email,
+        ...ackTpl,
+        idempotencyKey: `support-ack:${ticket._id}`,
+      });
+    } catch {
+      // Never fail support ticket creation if email dispatch fails
+    }
+
     sendSuccess(res, ticket, { statusCode: 201, message: `Support ticket ${ticketNumber} created.` });
   } catch (err) {
     next(err);

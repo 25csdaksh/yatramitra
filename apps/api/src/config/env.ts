@@ -56,8 +56,9 @@ const envSchema = z.object({
 
   EMAIL_PROVIDER: z.enum(['demo', 'brevo']).default('demo'),
   BREVO_API_KEY: z.string().optional().default(''),
-  EMAIL_FROM_ADDRESS: z.string().default('no-reply@yatramitra.in'),
-  EMAIL_FROM_NAME: z.string().default('Yatra Mitra'),
+  EMAIL_FROM_ADDRESS: z.string().email().default('no-reply@yatramitra.in'),
+  EMAIL_FROM_NAME: z.string().min(1).max(120).default('Yatra Mitra'),
+  EMAIL_REQUEST_TIMEOUT_MS: z.coerce.number().int().min(1000).max(30000).default(10000),
 
   AI_PROVIDER: z.enum(['fallback', 'gemini', 'openai']).default('fallback'),
   GEMINI_API_KEY: z.string().optional().default(''),
@@ -107,3 +108,12 @@ if (env.NODE_ENV === 'production') {
 export const allowedOrigins = env.CLIENT_ORIGIN.split(',')
   .map((o) => o.trim())
   .filter(Boolean);
+
+if (env.EMAIL_PROVIDER === 'brevo') {
+  if (!env.BREVO_API_KEY.trim()) {
+    throw new Error('Email startup aborted: BREVO_API_KEY is required when EMAIL_PROVIDER=brevo.');
+  }
+  if (env.BREVO_API_KEY.trim().startsWith('xsmtpsib-')) {
+    throw new Error('Email startup aborted: BREVO_API_KEY must be a Brevo REST API key (xkeysib-...), not an SMTP key.');
+  }
+}

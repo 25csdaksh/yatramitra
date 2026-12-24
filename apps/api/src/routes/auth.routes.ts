@@ -18,7 +18,12 @@ import { authRateLimiter } from '../middleware/rateLimit.js';
 import { validate } from '../middleware/validate.js';
 import { recordAuditLog } from '../middleware/audit.js';
 import { Notification, Session, User, UserProfile } from '../models/index.js';
-import { sendTransactionalEmail } from '../services/emailProvider.js';
+import { buildTrustedFrontendUrl, sendTransactionalEmail } from '../services/emailProvider.js';
+import {
+  emailVerificationTemplate,
+  passwordResetTemplate,
+  welcomeEmailTemplate,
+} from '../services/emailTemplates.js';
 import {
   generateOpaqueToken,
   hashPassword,
@@ -103,13 +108,25 @@ authRouter.post('/register', authRateLimiter, validate({ body: registerSchema })
       link: '/trip-planner',
     });
 
-    const verifyUrl = `${env.CLIENT_ORIGIN.split(',')[0]}/verify-email?token=${verificationToken}`;
-    await sendTransactionalEmail({
-      to: user.email,
-      subject: 'Verify your Yatra Mitra account',
-      html: `<p>Namaste ${fullName},</p><p>Please verify your email by clicking <a href="${verifyUrl}">Verify Email</a>.</p>`,
-      text: `Verify your Yatra Mitra account: ${verifyUrl}`,
-    });
+    const verifyUrl = buildTrustedFrontendUrl('/verify-email', { token: verificationToken });
+    const dashboardUrl = buildTrustedFrontendUrl('/dashboard');
+    const plannerUrl = buildTrustedFrontendUrl('/trip-planner');
+
+    const welcomeTpl = welcomeEmailTemplate({ fullName, dashboardUrl, plannerUrl });
+    const verifyTpl = emailVerificationTemplate({ fullName, verifyUrl, expiresInHours: 24 });
+
+    await Promise.allSettled([
+      sendTransactionalEmail({
+        to: user.email,
+        ...welcomeTpl,
+        idempotencyKey: `welcome:${user._id}`,
+      }),
+      sendTransactionalEmail({
+        to: user.email,
+        ...verifyTpl,
+        idempotencyKey: `verify-email:${user._id}:${user.emailVerificationExpiresAt?.getTime()}`,
+      }),
+    ]);
 
     const { accessToken, csrfToken } = await issueSessionAndCookies(req, res, user);
 
@@ -350,12 +367,15 @@ authRouter.post('/forgot-password', authRateLimiter, validate({ body: forgotPass
       user.passwordResetExpiresAt = new Date(Date.now() + 60 * 60 * 1000);
       await user.save();
 
-      const resetUrl = `${env.CLIENT_ORIGIN.split(',')[0]}/reset-password?token=${token}`;
+      const resetUrl = buildTrustedFrontendUrl('/reset-password', { token });
+      const resetTpl = passwordResetTemplate({
+        fullName: user.fullName,
+        resetUrl,
+        expiresInMinutes: 60,
+      });
       await sendTransactionalEmail({
         to: user.email,
-        subject: 'Reset your Yatra Mitra password',
-        html: `<p>Click <a href="${resetUrl}">Reset Password</a> within 1 hour to choose a new password.</p>`,
-        text: `Reset your password: ${resetUrl}`,
+        ...resetTpl,
       });
 
       if (env.DEMO_MODE && env.EMAIL_PROVIDER === 'demo') {

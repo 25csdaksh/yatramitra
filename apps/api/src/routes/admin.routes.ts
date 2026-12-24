@@ -33,6 +33,8 @@ import {
 } from '../models/index.js';
 import { Errors } from '../utils/errors.js';
 import { buildPaginationMeta, csvCell, escapeRegex, sendSuccess } from '../utils/response.js';
+import { buildTrustedFrontendUrl, sendTransactionalEmail } from '../services/emailProvider.js';
+import { refundNotificationTemplate } from '../services/emailTemplates.js';
 
 export const adminRouter = Router();
 
@@ -497,6 +499,32 @@ adminRouter.patch(
         entityId: String(req.params.id),
         summary: `Updated refund status to ${req.body.status}`,
       });
+
+      try {
+        const [bookingDoc, userDoc] = await Promise.all([
+          Booking.findById(refund.bookingId).select('bookingReference contactEmail').lean(),
+          User.findById(refund.userId).select('fullName email').lean(),
+        ]);
+        const targetEmail = bookingDoc?.contactEmail || userDoc?.email;
+        if (targetEmail) {
+          const refundTpl = refundNotificationTemplate({
+            fullName: userDoc?.fullName || 'Traveller',
+            bookingReference: bookingDoc?.bookingReference || String(refund.bookingId),
+            amountPaise: refund.amountPaise,
+            status: refund.status,
+            providerRefundId: refund.providerRefundId,
+            paymentsUrl: buildTrustedFrontendUrl('/dashboard/payments'),
+          });
+          await sendTransactionalEmail({
+            to: targetEmail,
+            ...refundTpl,
+            idempotencyKey: `refund-${refund.status}:${refund._id}`,
+          });
+        }
+      } catch {
+        // Never fail refund update if email dispatch fails
+      }
+
       sendSuccess(res, refund, { message: 'Refund updated.' });
     } catch (err) {
       next(err);

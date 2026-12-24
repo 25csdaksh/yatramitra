@@ -5,13 +5,19 @@ import {
   Notification,
   Payment,
   Refund,
+  User,
   type IBooking,
   type IPayment,
   type IRefund,
 } from '../models/index.js';
 import { Errors } from '../utils/errors.js';
 import { releaseBookingInventory } from './bookingService.js';
-import { sendTransactionalEmail } from './emailProvider.js';
+import { buildTrustedFrontendUrl, sendTransactionalEmail } from './emailProvider.js';
+import {
+  bookingCancellationTemplate,
+  bookingConfirmationTemplate,
+  paymentConfirmationTemplate,
+} from './emailTemplates.js';
 import { verifyPaymentSignature } from './paymentProvider.js';
 
 const CAPTURABLE_PAYMENT_STATES = new Set(['created', 'authorized']);
@@ -137,11 +143,52 @@ export async function confirmPaymentAndBooking(params: {
   });
 
   if (!result.alreadyCaptured && result.booking.status === 'confirmed') {
-    await sendTransactionalEmail({
-      to: result.booking.contactEmail,
-      subject: `Yatra Mitra Booking ${result.booking.bookingReference} Confirmed`,
-      html: `<p>Your booking <strong>${result.booking.bookingReference}</strong> (${result.booking.itemSnapshot.title}) has been confirmed.</p>`,
-    });
+    try {
+      const userDoc = await User.findById(result.booking.userId).select('fullName').lean();
+      const fullName = userDoc?.fullName || 'Traveller';
+      const bookingsUrl = buildTrustedFrontendUrl('/dashboard/bookings');
+
+      const bookingTpl = bookingConfirmationTemplate({
+        fullName,
+        bookingReference: result.booking.bookingReference,
+        title: result.booking.itemSnapshot.title,
+        bookingType: result.booking.bookingType,
+        origin: result.booking.itemSnapshot.origin,
+        destination: result.booking.itemSnapshot.destination,
+        travelDate: result.booking.travelDate,
+        returnDate: result.booking.returnDate,
+        quantity: result.booking.quantity,
+        totalAmountPaise: result.booking.pricing.totalAmountPaise,
+        isDemoInventory: result.booking.itemSnapshot.isDemoInventory,
+        bookingsUrl,
+      });
+
+      const paymentTpl = paymentConfirmationTemplate({
+        fullName,
+        bookingReference: result.booking.bookingReference,
+        title: result.booking.itemSnapshot.title,
+        amountPaise: result.payment.amountPaise,
+        provider: result.payment.provider,
+        providerOrderId: result.payment.providerOrderId,
+        providerPaymentId: result.payment.providerPaymentId,
+        bookingsUrl: buildTrustedFrontendUrl('/dashboard/payments'),
+      });
+
+      await Promise.allSettled([
+        sendTransactionalEmail({
+          to: result.booking.contactEmail,
+          ...bookingTpl,
+          idempotencyKey: `booking-confirmed:${result.booking._id}`,
+        }),
+        sendTransactionalEmail({
+          to: result.booking.contactEmail,
+          ...paymentTpl,
+          idempotencyKey: `payment-confirmed:${result.payment._id}`,
+        }),
+      ]);
+    } catch {
+      // Never fail or reverse a committed booking/payment if email dispatch fails
+    }
   }
 
   return result;
@@ -153,7 +200,7 @@ export async function cancelBookingTransactionally(params: {
   isAdmin: boolean;
   reason: string;
 }): Promise<{ booking: IBooking; refund: IRefund | null }> {
-  return runInTransaction(async (session) => {
+  const outcome = await runInTransaction(async (session) => {
     const existing = await Booking.findById(params.bookingId).session(session);
     if (!existing) throw Errors.notFound('Booking not found.');
 
@@ -235,4 +282,27 @@ export async function cancelBookingTransactionally(params: {
 
     return { booking, refund };
   });
+
+  try {
+    const userDoc = await User.findById(outcome.booking.userId).select('fullName').lean();
+    const cancelTpl = bookingCancellationTemplate({
+      fullName: userDoc?.fullName || 'Traveller',
+      bookingReference: outcome.booking.bookingReference,
+      title: outcome.booking.itemSnapshot.title,
+      travelDate: outcome.booking.travelDate,
+      reason: params.reason,
+      refundInitiated: Boolean(outcome.refund),
+      refundAmountPaise: outcome.refund?.amountPaise,
+      bookingsUrl: buildTrustedFrontendUrl('/dashboard/bookings'),
+    });
+    await sendTransactionalEmail({
+      to: outcome.booking.contactEmail,
+      ...cancelTpl,
+      idempotencyKey: `booking-cancelled:${outcome.booking._id}`,
+    });
+  } catch {
+    // Never reverse a committed cancellation if email dispatch fails
+  }
+
+  return outcome;
 }
