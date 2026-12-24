@@ -108,6 +108,7 @@ const bookingSchema = new Schema<IBooking>(
 );
 
 bookingSchema.index({ userId: 1, createdAt: -1 });
+bookingSchema.index({ userId: 1, status: 1, createdAt: -1 });
 bookingSchema.index({ status: 1, bookingType: 1, createdAt: -1 });
 
 export interface IBookingPassenger extends Document {
@@ -173,6 +174,8 @@ const paymentSchema = new Schema<IPayment>(
 );
 
 paymentSchema.index({ status: 1, createdAt: -1 });
+paymentSchema.index({ bookingId: 1, status: 1 });
+paymentSchema.index({ userId: 1, createdAt: -1 });
 
 export interface IRefund extends Document {
   bookingId: mongoose.Types.ObjectId;
@@ -190,7 +193,7 @@ export interface IRefund extends Document {
 
 const refundSchema = new Schema<IRefund>(
   {
-    bookingId: { type: Schema.Types.ObjectId, ref: 'Booking', required: true, index: true },
+    bookingId: { type: Schema.Types.ObjectId, ref: 'Booking', required: true, unique: true, index: true },
     paymentId: { type: Schema.Types.ObjectId, ref: 'Payment', required: true, index: true },
     userId: { type: Schema.Types.ObjectId, ref: 'User', required: true, index: true },
     amountPaise: { type: Number, required: true, min: 0 },
@@ -202,6 +205,8 @@ const refundSchema = new Schema<IRefund>(
   },
   { timestamps: true }
 );
+
+refundSchema.index({ userId: 1, createdAt: -1 });
 
 export interface ICoupon extends Document {
   code: string;

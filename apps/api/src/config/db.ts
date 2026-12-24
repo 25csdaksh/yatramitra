@@ -9,20 +9,53 @@ interface MemoryServerLike {
 
 let memoryServer: MemoryServerLike | null = null;
 let isUsingMemoryDb = false;
+let listenersAttached = false;
 
-export function getDbStatus(): { connected: boolean; mode: 'atlas' | 'memory' | 'disconnected' } {
+export function getDbStatus(): { connected: boolean; mode: 'atlas' | 'memory' | 'disconnected'; readyState: number } {
   const readyState = mongoose.connection.readyState;
-  if (readyState !== 1) return { connected: false, mode: 'disconnected' };
-  return { connected: true, mode: isUsingMemoryDb ? 'memory' : 'atlas' };
+  if (readyState !== 1) return { connected: false, mode: 'disconnected', readyState };
+  return { connected: true, mode: isUsingMemoryDb ? 'memory' : 'atlas', readyState };
+}
+
+export async function pingDatabase(): Promise<boolean> {
+  try {
+    if (mongoose.connection.readyState !== 1 || !mongoose.connection.db) return false;
+    await mongoose.connection.db.admin().ping();
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function attachConnectionListeners(): void {
+  if (listenersAttached) return;
+  listenersAttached = true;
+
+  mongoose.connection.on('disconnected', () => {
+    logger.warn('MongoDB connection lost (disconnected).');
+  });
+  mongoose.connection.on('reconnected', () => {
+    logger.info('MongoDB connection restored (reconnected).');
+  });
+  mongoose.connection.on('error', (err) => {
+    logger.error({ err: err.message }, 'MongoDB connection error event.');
+  });
+}
+
+async function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
 export async function connectDatabase(): Promise<void> {
   if (mongoose.connection.readyState === 1) return;
 
   mongoose.set('strictQuery', true);
-  mongoose.set('sanitizeFilter', false); // We perform explicit sanitization & Zod validation
+  mongoose.set('sanitizeFilter', false);
+  attachConnectionListeners();
 
-  const shouldUseMemory = env.NODE_ENV === 'test' || env.USE_MEMORY_DB || (!env.MONGODB_URI && env.NODE_ENV !== 'production');
+  const shouldUseMemory =
+    env.NODE_ENV === 'test' ||
+    (env.NODE_ENV !== 'production' && (env.USE_MEMORY_DB || !env.MONGODB_URI));
 
   if (shouldUseMemory) {
     logger.info('Starting in-memory MongoDB server for local development/testing...');
@@ -46,13 +79,37 @@ export async function connectDatabase(): Promise<void> {
     throw new Error('MONGODB_URI is required when USE_MEMORY_DB is false.');
   }
 
-  await mongoose.connect(env.MONGODB_URI, {
-    autoIndex: env.NODE_ENV !== 'production',
-    serverSelectionTimeoutMS: 10000,
-    maxPoolSize: 20,
-  });
-  isUsingMemoryDb = false;
-  logger.info('Connected to MongoDB database.');
+  const maxAttempts = env.NODE_ENV === 'production' ? 5 : 3;
+  let lastError: unknown = null;
+
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    try {
+      await mongoose.connect(env.MONGODB_URI, {
+        autoIndex: env.NODE_ENV !== 'production',
+        serverSelectionTimeoutMS: 10000,
+        socketTimeoutMS: 45000,
+        connectTimeoutMS: 10000,
+        maxPoolSize: 25,
+        minPoolSize: 2,
+        retryWrites: true,
+      });
+      isUsingMemoryDb = false;
+      logger.info({ attempt }, 'Connected to MongoDB database.');
+      return;
+    } catch (err) {
+      lastError = err;
+      const delayMs = Math.min(1000 * 2 ** (attempt - 1), 10000);
+      logger.warn(
+        { attempt, maxAttempts, retryInMs: delayMs, reason: err instanceof Error ? err.message : 'Unknown error' },
+        'MongoDB connection attempt failed; retrying...'
+      );
+      if (attempt < maxAttempts) {
+        await sleep(delayMs);
+      }
+    }
+  }
+
+  throw lastError instanceof Error ? lastError : new Error('Failed to connect to MongoDB after retries.');
 }
 
 export async function disconnectDatabase(): Promise<void> {

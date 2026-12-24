@@ -99,8 +99,8 @@ if (env.NODE_ENV === 'production') {
   ) {
     throw new Error('Production startup aborted: default dev secrets must be replaced with strong secrets.');
   }
-  if (!env.MONGODB_URI && !env.USE_MEMORY_DB) {
-    throw new Error('Production startup aborted: MONGODB_URI must be configured.');
+  if (!env.MONGODB_URI || env.USE_MEMORY_DB) {
+    throw new Error('Production startup aborted: MONGODB_URI must be configured and USE_MEMORY_DB must be false.');
   }
 }
 

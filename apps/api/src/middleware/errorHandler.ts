@@ -1,8 +1,29 @@
+import crypto from 'node:crypto';
 import type { NextFunction, Request, Response } from 'express';
 import { ZodError } from 'zod';
 import mongoose from 'mongoose';
 import { AppError } from '../utils/errors.js';
 import { logger } from '../config/logger.js';
+
+declare global {
+  // eslint-disable-next-line @typescript-eslint/no-namespace
+  namespace Express {
+    interface Request {
+      requestId?: string;
+    }
+  }
+}
+
+export function requestCorrelationId(req: Request, res: Response, next: NextFunction): void {
+  const incoming = req.headers['x-request-id'];
+  const requestId =
+    typeof incoming === 'string' && /^[a-zA-Z0-9_-]{8,64}$/.test(incoming)
+      ? incoming
+      : crypto.randomUUID();
+  req.requestId = requestId;
+  res.setHeader('X-Request-Id', requestId);
+  next();
+}
 
 export function notFoundHandler(req: Request, res: Response): void {
   res.status(404).json({
@@ -85,13 +106,14 @@ export function errorHandler(err: unknown, req: Request, res: Response, _next: N
     return;
   }
 
-  logger.error({ err, path: req.originalUrl, method: req.method }, 'Unhandled API error');
+  logger.error({ err, requestId: req.requestId, path: req.originalUrl, method: req.method }, 'Unhandled API error');
 
   res.status(500).json({
     success: false,
     error: {
       code: 'INTERNAL_ERROR',
       message: 'An unexpected error occurred. Please try again later.',
+      ...(req.requestId ? { requestId: req.requestId } : {}),
     },
   });
 }

@@ -65,7 +65,7 @@ userRouter.get('/favorites', authenticate, async (req, res, next) => {
     const itemType = typeof req.query.itemType === 'string' ? req.query.itemType : undefined;
     const filter: Record<string, unknown> = { userId: req.auth!.userId };
     if (itemType) filter.itemType = itemType;
-    const items = await Favorite.find(filter).sort({ createdAt: -1 }).lean();
+    const items = await Favorite.find(filter).sort({ createdAt: -1 }).limit(100).lean();
     sendSuccess(res, items);
   } catch (err) {
     next(err);
@@ -181,7 +181,7 @@ userRouter.patch('/notifications/:id/read', authenticate, validateObjectId('id')
 // --- Support Tickets ---
 userRouter.get('/support', authenticate, async (req, res, next) => {
   try {
-    const tickets = await SupportTicket.find({ userId: req.auth!.userId }).sort({ createdAt: -1 }).lean();
+    const tickets = await SupportTicket.find({ userId: req.auth!.userId }).sort({ createdAt: -1 }).limit(50).lean();
     sendSuccess(res, tickets);
   } catch (err) {
     next(err);

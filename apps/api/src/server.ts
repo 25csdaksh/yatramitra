@@ -20,14 +20,32 @@ async function bootstrap() {
 
   const shutdown = async (signal: string) => {
     logger.info({ signal }, 'Graceful shutdown initiated...');
+    const forceTimer = setTimeout(() => {
+      logger.error('Graceful shutdown timed out; forcing exit.');
+      process.exit(1);
+    }, 10000);
+    forceTimer.unref();
+
     server.close(async () => {
-      await disconnectDatabase();
-      process.exit(0);
+      try {
+        await disconnectDatabase();
+        process.exit(0);
+      } catch (err) {
+        logger.error({ err }, 'Error during database disconnect');
+        process.exit(1);
+      }
     });
   };
 
   process.on('SIGTERM', () => shutdown('SIGTERM'));
   process.on('SIGINT', () => shutdown('SIGINT'));
+  process.on('unhandledRejection', (reason) => {
+    logger.error({ reason }, 'Unhandled promise rejection');
+  });
+  process.on('uncaughtException', (err) => {
+    logger.fatal({ err }, 'Uncaught exception; shutting down');
+    void shutdown('uncaughtException');
+  });
 }
 
 bootstrap().catch((err) => {

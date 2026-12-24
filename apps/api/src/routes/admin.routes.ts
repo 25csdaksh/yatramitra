@@ -35,6 +35,44 @@ import { buildPaginationMeta, csvCell, escapeRegex, sendSuccess } from '../utils
 
 export const adminRouter = Router();
 
+const DISALLOWED_INVENTORY_FIELDS = new Set([
+  '_id',
+  '__v',
+  'createdAt',
+  'updatedAt',
+  'bookedUnitsByDate',
+  'reservedDates',
+]);
+
+function sanitizeInventoryPayload(raw: unknown): Record<string, unknown> {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    throw Errors.badRequest('Inventory payload must be a JSON object.');
+  }
+  const clean: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
+    if (DISALLOWED_INVENTORY_FIELDS.has(k) || k.startsWith('$')) continue;
+    clean[k] = v;
+  }
+  if (Object.keys(clean).length === 0) {
+    throw Errors.badRequest('Inventory payload cannot be empty.');
+  }
+  return clean;
+}
+
+const contentUpdateSchema = z.object({
+  title: z.string().trim().min(1).max(200),
+  subtitle: z.string().trim().max(400).optional(),
+  body: z.string().trim().max(4000).optional(),
+  ctaLabel: z.string().trim().max(80).optional(),
+  ctaLink: z.string().trim().max(200).optional(),
+  isActive: z.boolean().optional(),
+});
+
+const settingUpdateSchema = z.object({
+  value: z.union([z.string(), z.number(), z.boolean()]),
+  description: z.string().trim().max(300).optional(),
+});
+
 // All admin routes strictly enforce authentication + admin/super_admin RBAC
 adminRouter.use(authenticate, authorize('admin', 'super_admin'));
 
@@ -258,6 +296,34 @@ adminRouter.get('/payments', async (_req, res, next) => {
   }
 });
 
+adminRouter.get('/payments/export', async (req, res, next) => {
+  try {
+    const rows = await Payment.find().sort({ createdAt: -1 }).limit(1000).populate('bookingId', 'bookingReference').lean();
+    const header = ['OrderId', 'PaymentId', 'Provider', 'Status', 'AmountINR', 'CreatedAt'];
+    const lines = [
+      header.map(csvCell).join(','),
+      ...rows.map((r) =>
+        [
+          r.providerOrderId,
+          r.providerPaymentId ?? '',
+          r.provider,
+          r.status,
+          (r.amountPaise / 100).toFixed(2),
+          r.createdAt.toISOString(),
+        ]
+          .map(csvCell)
+          .join(',')
+      ),
+    ];
+    await recordAuditLog({ req, action: 'ADMIN_EXPORT_PAYMENTS', entityType: 'Payment', summary: `Exported ${rows.length} payments to CSV` });
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader('Content-Disposition', 'attachment; filename="yatra-mitra-payments.csv"');
+    res.send(lines.join('\n'));
+  } catch (err) {
+    next(err);
+  }
+});
+
 adminRouter.get('/refunds', async (_req, res, next) => {
   try {
     const items = await Refund.find().sort({ createdAt: -1 }).limit(100).populate('bookingId', 'bookingReference status itemSnapshot.title').lean();
@@ -381,13 +447,13 @@ adminRouter.patch('/support/:id', validateObjectId('id'), validate({ body: updat
 // --- Content, Settings & Audit Logs ---
 adminRouter.get('/content', async (_req, res, next) => {
   try {
-    sendSuccess(res, await SiteContent.find().lean());
+    sendSuccess(res, await SiteContent.find().limit(50).lean());
   } catch (err) {
     next(err);
   }
 });
 
-adminRouter.put('/content/:key', async (req, res, next) => {
+adminRouter.put('/content/:key', validate({ body: contentUpdateSchema }), async (req, res, next) => {
   try {
     const doc = await SiteContent.findOneAndUpdate(
       { key: req.params.key },
@@ -403,13 +469,13 @@ adminRouter.put('/content/:key', async (req, res, next) => {
 
 adminRouter.get('/settings', async (_req, res, next) => {
   try {
-    sendSuccess(res, await SystemSetting.find().lean());
+    sendSuccess(res, await SystemSetting.find().limit(50).lean());
   } catch (err) {
     next(err);
   }
 });
 
-adminRouter.put('/settings/:key', authorize('super_admin', 'admin'), async (req, res, next) => {
+adminRouter.put('/settings/:key', authorize('super_admin', 'admin'), validate({ body: settingUpdateSchema }), async (req, res, next) => {
   try {
     const doc = await SystemSetting.findOneAndUpdate(
       { key: req.params.key },
@@ -479,7 +545,8 @@ adminRouter.post('/inventory/:entity', async (req, res, next) => {
   try {
     const ModelRef = ENTITY_MODELS[req.params.entity];
     if (!ModelRef) throw Errors.badRequest(`Unsupported inventory entity: ${req.params.entity}`);
-    const doc = await ModelRef.create(req.body);
+    const payload = sanitizeInventoryPayload(req.body);
+    const doc = await ModelRef.create(payload);
     await recordAuditLog({
       req,
       action: `ADMIN_CREATE_${req.params.entity.toUpperCase()}`,
@@ -499,7 +566,8 @@ adminRouter.patch('/inventory/:entity/:id', validateObjectId('id'), async (req, 
     const id = String(req.params.id);
     const ModelRef = ENTITY_MODELS[entity];
     if (!ModelRef) throw Errors.badRequest(`Unsupported inventory entity: ${entity}`);
-    const doc = await ModelRef.findByIdAndUpdate(id, { $set: req.body }, { new: true });
+    const payload = sanitizeInventoryPayload(req.body);
+    const doc = await ModelRef.findByIdAndUpdate(id, { $set: payload }, { new: true, runValidators: true });
     if (!doc) throw Errors.notFound('Record not found.');
     await recordAuditLog({
       req,

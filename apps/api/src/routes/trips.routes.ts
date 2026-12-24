@@ -103,7 +103,7 @@ tripsRouter.post('/trips/plan', optionalAuth, validate({ body: tripPlannerInputS
 
 tripsRouter.get('/trips', authenticate, async (req, res, next) => {
   try {
-    const trips = await Trip.find({ userId: req.auth!.userId }).sort({ createdAt: -1 }).lean();
+    const trips = await Trip.find({ userId: req.auth!.userId }).sort({ createdAt: -1 }).limit(50).lean();
     sendSuccess(res, trips);
   } catch (err) {
     next(err);

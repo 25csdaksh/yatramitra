@@ -140,22 +140,36 @@ bookingsRouter.get('/bookings/:id/invoice', authenticate, validateObjectId('id')
 
 bookingsRouter.post('/bookings/:id/cancel', authenticate, validateObjectId('id'), validate({ body: cancelBookingSchema }), async (req, res, next) => {
   try {
-    const booking = await Booking.findById(req.params.id);
-    if (!booking) throw Errors.notFound('Booking not found.');
+    const existing = await Booking.findById(req.params.id).lean();
+    if (!existing) throw Errors.notFound('Booking not found.');
     const isAdmin = req.auth!.role === 'admin' || req.auth!.role === 'super_admin';
-    if (String(booking.userId) !== req.auth!.userId && !isAdmin) {
+    if (String(existing.userId) !== req.auth!.userId && !isAdmin) {
       throw Errors.forbidden('You cannot cancel another user’s booking.');
     }
-    if (['cancelled', 'refund_pending', 'refunded'].includes(booking.status)) {
+
+    const wasPaid = existing.paymentStatus === 'captured';
+    const nextStatus = wasPaid ? 'refund_pending' : 'cancelled';
+
+    // Atomic state transition prevents concurrent double-cancellation / double-refund
+    const booking = await Booking.findOneAndUpdate(
+      {
+        _id: existing._id,
+        status: { $nin: ['cancelled', 'refund_pending', 'refunded'] },
+      },
+      {
+        $set: {
+          cancellationReason: req.body.reason,
+          cancelledAt: new Date(),
+          status: nextStatus,
+          ...(wasPaid ? { refundStatus: 'requested' } : {}),
+        },
+      },
+      { new: true }
+    );
+
+    if (!booking) {
       throw Errors.conflict('This booking has already been cancelled.');
     }
-
-    const wasPaid = booking.paymentStatus === 'captured';
-    booking.cancellationReason = req.body.reason;
-    booking.cancelledAt = new Date();
-    booking.status = wasPaid ? 'refund_pending' : 'cancelled';
-    if (wasPaid) booking.refundStatus = 'requested';
-    await booking.save();
 
     await releaseBookingInventory(booking);
 
@@ -210,6 +224,17 @@ bookingsRouter.post(
         throw Errors.conflict('Cannot pay for a cancelled booking.');
       }
 
+      const idempotencyHeader = req.headers['x-idempotency-key'];
+      const idemKey = typeof idempotencyHeader === 'string' && idempotencyHeader.length >= 8 ? idempotencyHeader : null;
+
+      if (idemKey) {
+        const existingOrder = await IdempotencyKey.findOne({ key: idemKey, scope: `payment_order:${req.auth!.userId}` }).lean();
+        if (existingOrder) {
+          res.status(existingOrder.statusCode).json(existingOrder.responseBody);
+          return;
+        }
+      }
+
       const order = await createPaymentOrder({
         bookingReference: booking.bookingReference,
         amountPaise: booking.pricing.totalAmountPaise, // Strictly server-side total!
@@ -225,7 +250,23 @@ bookingsRouter.post(
         status: 'created',
       });
 
-      sendSuccess(res, { order, paymentId: String(payment._id) }, { statusCode: 201 });
+      const responseBody = {
+        success: true,
+        data: { order, paymentId: String(payment._id) },
+        demoMode: env.DEMO_MODE,
+      };
+
+      if (idemKey) {
+        await IdempotencyKey.create({
+          key: idemKey,
+          scope: `payment_order:${req.auth!.userId}`,
+          statusCode: 201,
+          responseBody,
+          expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
+        }).catch(() => {});
+      }
+
+      res.status(201).json(responseBody);
     } catch (err) {
       next(err);
     }
@@ -296,11 +337,25 @@ bookingsRouter.post('/payments/verify', authenticate, validate({ body: paymentVe
       throw Errors.badRequest('Payment signature verification failed.');
     }
 
-    payment.providerPaymentId = providerPaymentId;
-    payment.providerSignature = providerSignature;
-    payment.status = 'captured';
-    payment.verifiedAt = new Date();
-    await payment.save();
+    // Atomic state transition prevents concurrent duplicate capture notifications
+    const capturedPayment = await Payment.findOneAndUpdate(
+      { _id: payment._id, status: { $ne: 'captured' } },
+      {
+        $set: {
+          providerPaymentId,
+          providerSignature,
+          status: 'captured',
+          verifiedAt: new Date(),
+        },
+      },
+      { new: true }
+    );
+
+    if (!capturedPayment) {
+      const existingBooking = await Booking.findById(bookingId).lean();
+      sendSuccess(res, { payment, booking: existingBooking }, { message: 'Payment already verified.' });
+      return;
+    }
 
     booking.paymentStatus = 'captured';
     booking.status = 'confirmed';

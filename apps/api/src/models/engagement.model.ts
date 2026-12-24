@@ -99,6 +99,8 @@ const tripSchema = new Schema<ITrip>(
   { timestamps: true }
 );
 
+tripSchema.index({ userId: 1, createdAt: -1 });
+
 export interface IItinerary extends Document {
   tripId: mongoose.Types.ObjectId;
   userId: mongoose.Types.ObjectId;
@@ -274,6 +276,8 @@ const supportTicketSchema = new Schema<ISupportTicket>(
   },
   { timestamps: true }
 );
+
+supportTicketSchema.index({ userId: 1, createdAt: -1 });
 
 export interface IAuditLog extends Document {
   actorId?: mongoose.Types.ObjectId;

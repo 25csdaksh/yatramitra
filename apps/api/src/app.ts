@@ -5,11 +5,11 @@ import express from 'express';
 import helmet from 'helmet';
 import pinoHttp from 'pino-http';
 import swaggerUi from 'swagger-ui-express';
-import { getDbStatus } from './config/db.js';
+import { getDbStatus, pingDatabase } from './config/db.js';
 import { allowedOrigins, env } from './config/env.js';
 import { logger } from './config/logger.js';
 import { csrfProtection } from './middleware/csrf.js';
-import { errorHandler, notFoundHandler } from './middleware/errorHandler.js';
+import { errorHandler, notFoundHandler, requestCorrelationId } from './middleware/errorHandler.js';
 import { generalRateLimiter } from './middleware/rateLimit.js';
 import { sanitizeRequest } from './middleware/validate.js';
 import { openApiSpec } from './openapi.js';
@@ -47,6 +47,7 @@ export function createApp() {
   );
 
   app.use(compression());
+  app.use(requestCorrelationId);
   app.use(express.json({ limit: '1mb' }));
   app.use(express.urlencoded({ extended: true, limit: '1mb' }));
   app.use(cookieParser());
@@ -69,11 +70,33 @@ export function createApp() {
     res.json(openApiSpec);
   });
 
-  // Health Check
-  app.get('/api/v1/health', (_req, res) => {
+  // Health, Liveness & Readiness Checks (no secrets or internal URIs exposed)
+  app.get('/api/v1/health/live', (_req, res) => {
+    res.status(200).json({
+      success: true,
+      service: 'yatra-mitra-api',
+      status: 'alive',
+      timestamp: new Date().toISOString(),
+    });
+  });
+
+  app.get('/api/v1/health/ready', async (_req, res) => {
     const db = getDbStatus();
-    res.status(db.connected ? 200 : 503).json({
-      success: db.connected,
+    const ok = db.connected && (await pingDatabase());
+    res.status(ok ? 200 : 503).json({
+      success: ok,
+      service: 'yatra-mitra-api',
+      status: ok ? 'ready' : 'unavailable',
+      database: { connected: ok, mode: db.mode },
+      timestamp: new Date().toISOString(),
+    });
+  });
+
+  app.get('/api/v1/health', async (_req, res) => {
+    const db = getDbStatus();
+    const healthy = db.connected && (await pingDatabase());
+    res.status(healthy ? 200 : 503).json({
+      success: healthy,
       service: 'yatra-mitra-api',
       version: '1.0.0',
       timestamp: new Date().toISOString(),
@@ -83,7 +106,7 @@ export function createApp() {
       paymentProvider: env.PAYMENT_PROVIDER,
       emailProvider: env.EMAIL_PROVIDER,
       aiProvider: env.AI_PROVIDER,
-      database: db,
+      database: { connected: healthy, mode: db.mode },
     });
   });
 

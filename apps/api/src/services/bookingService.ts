@@ -61,7 +61,45 @@ export async function validateAndCalculateCoupon(params: {
   return { discountPaise, couponCode: coupon.code };
 }
 
+export async function reserveCouponAtomically(params: {
+  code?: string;
+  bookingType: string;
+  baseAndTaxesPaise: number;
+}): Promise<{ discountPaise: number; couponCode?: string }> {
+  const { discountPaise, couponCode } = await validateAndCalculateCoupon(params);
+  if (!couponCode) return { discountPaise: 0 };
+
+  const now = new Date();
+  const reserved = await Coupon.findOneAndUpdate(
+    {
+      code: couponCode,
+      isActive: true,
+      validFrom: { $lte: now },
+      validUntil: { $gte: now },
+      $expr: { $lt: ['$usedCount', '$usageLimit'] },
+    },
+    { $inc: { usedCount: 1 } },
+    { new: true }
+  );
+
+  if (!reserved) {
+    throw Errors.conflict(`Coupon "${couponCode}" has just reached its usage limit.`);
+  }
+  return { discountPaise, couponCode };
+}
+
 export async function createAtomicBooking(userId: string, input: CreateBookingInput): Promise<IBooking> {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(input.travelDate) || Number.isNaN(Date.parse(input.travelDate))) {
+    throw Errors.badRequest('Travel date must be a valid YYYY-MM-DD date.');
+  }
+  if (input.returnDate) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(input.returnDate) || Number.isNaN(Date.parse(input.returnDate))) {
+      throw Errors.badRequest('Return date must be a valid YYYY-MM-DD date.');
+    }
+    if (input.returnDate < input.travelDate) {
+      throw Errors.badRequest('Return date cannot be earlier than travel date.');
+    }
+  }
   // Server-side authoritative pricing & atomic inventory reservation
   let baseAmountPaise = 0;
   let taxesAndFeesPaise = 0;
@@ -316,12 +354,14 @@ export async function createAtomicBooking(userId: string, input: CreateBookingIn
     throw Errors.badRequest('Unsupported booking type.');
   }
 
+  let reservedCouponCode: string | undefined;
   try {
-    const { discountPaise, couponCode } = await validateAndCalculateCoupon({
+    const { discountPaise, couponCode } = await reserveCouponAtomically({
       code: input.couponCode,
       bookingType: input.bookingType,
       baseAndTaxesPaise: baseAmountPaise + taxesAndFeesPaise,
     });
+    reservedCouponCode = couponCode;
 
     const totalAmountPaise = Math.max(rupeesToPaise(1), baseAmountPaise + taxesAndFeesPaise - discountPaise);
 
@@ -357,7 +397,7 @@ export async function createAtomicBooking(userId: string, input: CreateBookingIn
       },
     });
 
-    await BookingPassenger.insertMany(
+      await BookingPassenger.insertMany(
       input.passengers.map((p, idx) => ({
         bookingId: booking._id,
         fullName: p.fullName,
@@ -369,10 +409,6 @@ export async function createAtomicBooking(userId: string, input: CreateBookingIn
       }))
     );
 
-    if (couponCode) {
-      await Coupon.updateOne({ code: couponCode }, { $inc: { usedCount: 1 } });
-    }
-
     await Notification.create({
       userId,
       title: 'Booking created — awaiting payment',
@@ -383,6 +419,9 @@ export async function createAtomicBooking(userId: string, input: CreateBookingIn
 
     return booking;
   } catch (err) {
+    if (reservedCouponCode) {
+      await Coupon.updateOne({ code: reservedCouponCode, usedCount: { $gt: 0 } }, { $inc: { usedCount: -1 } });
+    }
     if (rollbackInventory) {
       await rollbackInventory();
     }

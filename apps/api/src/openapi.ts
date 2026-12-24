@@ -21,7 +21,21 @@ export const openApiSpec = {
       get: {
         tags: ['Health'],
         summary: 'API and database health status',
-        responses: { '200': { description: 'Healthy status payload' } },
+        responses: { '200': { description: 'Healthy status payload' }, '503': { description: 'Database unavailable' } },
+      },
+    },
+    '/health/live': {
+      get: {
+        tags: ['Health'],
+        summary: 'Liveness probe',
+        responses: { '200': { description: 'Process alive' } },
+      },
+    },
+    '/health/ready': {
+      get: {
+        tags: ['Health'],
+        summary: 'Readiness probe with MongoDB ping',
+        responses: { '200': { description: 'Ready' }, '503': { description: 'Not ready' } },
       },
     },
     '/auth/register': {

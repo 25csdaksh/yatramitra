@@ -99,6 +99,7 @@ const destinationSchema = new Schema<IDestination>(
 
 destinationSchema.index({ name: 'text', state: 'text', tagline: 'text', description: 'text' });
 destinationSchema.index({ isPopular: 1, rating: -1 });
+destinationSchema.index({ isActive: 1, isPopular: -1, rating: -1 });
 
 export interface IFlightFareOption {
   code: string;
@@ -243,6 +244,8 @@ const hotelSchema = new Schema<IHotel>(
 );
 
 hotelSchema.index({ city: 1, starRating: -1, startingPricePaise: 1 });
+hotelSchema.index({ isActive: 1, guestRating: -1, startingPricePaise: 1 });
+hotelSchema.index({ destinationSlug: 1, isActive: 1 });
 
 export interface IHotelRoom extends Document {
   hotelId: mongoose.Types.ObjectId;
@@ -561,6 +564,8 @@ const holidayPackageSchema = new Schema<IHolidayPackage>(
 );
 
 holidayPackageSchema.index({ isTrending: 1, pricePerPersonPaise: 1 });
+holidayPackageSchema.index({ isActive: 1, isTrending: -1, rating: -1 });
+holidayPackageSchema.index({ destinationSlug: 1, isActive: 1 });
 
 export const DestinationCategory: Model<IDestinationCategory> =
   mongoose.models.DestinationCategory ||
