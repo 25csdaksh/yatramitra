@@ -24,6 +24,11 @@
     "test": "npm run build -w @yatra-mitra/shared && npm run test -w @yatra-mitra/api && npm run test -w @yatra-mitra/web",
     "test:api": "npm run test -w @yatra-mitra/api",
     "test:web": "npm run test -w @yatra-mitra/web",
+    "e2e": "npm run e2e -w @yatra-mitra/web",
+    "e2e:ui": "npm run e2e:ui -w @yatra-mitra/web",
+    "e2e:headed": "npm run e2e:headed -w @yatra-mitra/web",
+    "e2e:report": "npm run e2e:report -w @yatra-mitra/web",
+    "e2e:debug": "npm run e2e:debug -w @yatra-mitra/web",
     "seed": "npm run seed -w @yatra-mitra/api"
   },
   "devDependencies": {

@@ -28,6 +28,8 @@ npm-debug.log*
 coverage/
 playwright-report/
 test-results/
+apps/web/e2e-report/
+apps/web/e2e-results/
 
 # OS & Editor
 .DS_Store
