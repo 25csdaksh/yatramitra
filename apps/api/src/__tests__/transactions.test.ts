@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import request from 'supertest';
 import { createApp } from '../app.js';
@@ -276,5 +277,77 @@ describe('Phase 04.1 — MongoDB Transactions, Consistency, Recovery & Index Ver
     // Direct runInTransaction sanity check
     const txVal = await runInTransaction(async () => 'tx_ok');
     expect(txVal).toBe('tx_ok');
+  });
+
+  it('verifies Razorpay webhook raw-body HMAC signature, idempotency, and invalid state rejection', async () => {
+    const prevSecret = env.RAZORPAY_WEBHOOK_SECRET;
+    env.RAZORPAY_WEBHOOK_SECRET = 'test_webhook_secret_12345';
+
+    try {
+      const hotel = await Hotel.findOne().lean();
+      const room = await HotelRoom.findOne({ hotelId: hotel!._id }).lean();
+
+      const created = await request(app)
+        .post('/api/v1/bookings')
+        .set('Authorization', `Bearer ${user1Token}`)
+        .send({
+          bookingType: 'hotel',
+          itemId: String(hotel!._id),
+          subItemId: String(room!._id),
+          travelDate: '2028-02-10',
+          returnDate: '2028-02-12',
+          quantity: 1,
+          passengers: [{ fullName: 'Webhook Pax', age: 29, gender: 'male' }],
+          contactEmail: 'tx1@example.com',
+          contactPhone: '+919876543210',
+        });
+      const bookingId = created.body.data.booking._id;
+
+      const order = await request(app)
+        .post('/api/v1/payments/orders')
+        .set('Authorization', `Bearer ${user1Token}`)
+        .send({ bookingId });
+      const orderId = order.body.data.order.providerOrderId;
+
+      const rawPayload = JSON.stringify({
+        event: 'payment.captured',
+        payload: { payment: { entity: { id: 'pay_wh_001', order_id: orderId } } },
+      });
+      const validSig = crypto.createHmac('sha256', env.RAZORPAY_WEBHOOK_SECRET).update(rawPayload).digest('hex');
+
+      // Invalid signature rejected
+      const badWh = await request(app)
+        .post('/api/v1/payments/webhooks/razorpay')
+        .set('Content-Type', 'application/json')
+        .set('x-razorpay-signature', 'bad_sig')
+        .set('x-razorpay-event-id', 'evt_bad_1')
+        .send(rawPayload);
+      expect(badWh.status).toBe(403);
+
+      // Valid signature captures payment & confirms booking
+      const okWh = await request(app)
+        .post('/api/v1/payments/webhooks/razorpay')
+        .set('Content-Type', 'application/json')
+        .set('x-razorpay-signature', validSig)
+        .set('x-razorpay-event-id', 'evt_ok_1')
+        .send(rawPayload);
+      expect(okWh.status).toBe(200);
+      expect(okWh.body.duplicate).toBeUndefined();
+
+      const updatedBooking = await Booking.findById(bookingId).lean();
+      expect(updatedBooking!.status).toBe('confirmed');
+
+      // Duplicate webhook event is idempotent
+      const dupWh = await request(app)
+        .post('/api/v1/payments/webhooks/razorpay')
+        .set('Content-Type', 'application/json')
+        .set('x-razorpay-signature', validSig)
+        .set('x-razorpay-event-id', 'evt_ok_1')
+        .send(rawPayload);
+      expect(dupWh.status).toBe(200);
+      expect(dupWh.body.duplicate).toBe(true);
+    } finally {
+      env.RAZORPAY_WEBHOOK_SECRET = prevSecret;
+    }
   });
 });

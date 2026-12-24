@@ -264,29 +264,23 @@ bookingsRouter.post('/payments/verify', authenticate, validate({ body: paymentVe
   }
 });
 
-// Razorpay webhook endpoint (HMAC validated, idempotent, uses shared transactional confirmPaymentAndBooking)
+// Razorpay webhook endpoint (raw-body HMAC validated, idempotent, uses shared transactional confirmPaymentAndBooking)
 bookingsRouter.post('/payments/webhooks/razorpay', async (req, res, next) => {
   try {
     const signature = String(req.headers['x-razorpay-signature'] ?? '');
-    const rawBody = JSON.stringify(req.body ?? {});
+    const rawBuf = (req as typeof req & { rawBody?: Buffer }).rawBody;
+    const rawBody = rawBuf ? rawBuf.toString('utf8') : JSON.stringify(req.body ?? {});
     if (!verifyRazorpayWebhookSignature(rawBody, signature)) {
       throw Errors.forbidden('Invalid webhook signature.');
     }
 
     const eventId = String(req.headers['x-razorpay-event-id'] ?? '');
     if (eventId) {
-      const seen = await IdempotencyKey.findOne({ key: eventId, scope: 'razorpay_webhook' });
+      const seen = await IdempotencyKey.findOne({ key: eventId, scope: 'razorpay_webhook' }).lean();
       if (seen) {
         res.status(200).json({ received: true, duplicate: true });
         return;
       }
-      await IdempotencyKey.create({
-        key: eventId,
-        scope: 'razorpay_webhook',
-        statusCode: 200,
-        responseBody: { received: true },
-        expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
-      });
     }
 
     const event = req.body?.event as string | undefined;
@@ -299,6 +293,16 @@ bookingsRouter.post('/payments/webhooks/razorpay', async (req, res, next) => {
         providerPaymentId: payId,
         skipSignatureCheck: true,
       });
+    }
+
+    if (eventId) {
+      await IdempotencyKey.create({
+        key: eventId,
+        scope: 'razorpay_webhook',
+        statusCode: 200,
+        responseBody: { received: true },
+        expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
+      }).catch(() => {});
     }
 
     res.status(200).json({ received: true });
