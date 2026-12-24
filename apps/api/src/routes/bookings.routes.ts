@@ -12,19 +12,17 @@ import {
   Booking,
   BookingPassenger,
   IdempotencyKey,
-  Notification,
   Payment,
   Refund,
 } from '../models/index.js';
-import { createAtomicBooking, releaseBookingInventory } from '../services/bookingService.js';
+import { createAtomicBooking } from '../services/bookingService.js';
 import {
   createPaymentOrder,
   generateDemoPaymentProof,
-  verifyPaymentSignature,
   verifyRazorpayWebhookSignature,
 } from '../services/paymentProvider.js';
+import { cancelBookingTransactionally, confirmPaymentAndBooking } from '../services/paymentService.js';
 import { generateBookingInvoicePdf } from '../services/pdfService.js';
-import { sendTransactionalEmail } from '../services/emailProvider.js';
 import { Errors } from '../utils/errors.js';
 import { buildPaginationMeta, sendSuccess } from '../utils/response.js';
 
@@ -140,66 +138,14 @@ bookingsRouter.get('/bookings/:id/invoice', authenticate, validateObjectId('id')
 
 bookingsRouter.post('/bookings/:id/cancel', authenticate, validateObjectId('id'), validate({ body: cancelBookingSchema }), async (req, res, next) => {
   try {
-    const existing = await Booking.findById(req.params.id).lean();
-    if (!existing) throw Errors.notFound('Booking not found.');
     const isAdmin = req.auth!.role === 'admin' || req.auth!.role === 'super_admin';
-    if (String(existing.userId) !== req.auth!.userId && !isAdmin) {
-      throw Errors.forbidden('You cannot cancel another user’s booking.');
-    }
-
-    const wasPaid = existing.paymentStatus === 'captured';
-    const nextStatus = wasPaid ? 'refund_pending' : 'cancelled';
-
-    // Atomic state transition prevents concurrent double-cancellation / double-refund
-    const booking = await Booking.findOneAndUpdate(
-      {
-        _id: existing._id,
-        status: { $nin: ['cancelled', 'refund_pending', 'refunded'] },
-      },
-      {
-        $set: {
-          cancellationReason: req.body.reason,
-          cancelledAt: new Date(),
-          status: nextStatus,
-          ...(wasPaid ? { refundStatus: 'requested' } : {}),
-        },
-      },
-      { new: true }
-    );
-
-    if (!booking) {
-      throw Errors.conflict('This booking has already been cancelled.');
-    }
-
-    await releaseBookingInventory(booking);
-
-    let refund = null;
-    if (wasPaid) {
-      const payment = await Payment.findOne({ bookingId: booking._id, status: 'captured' }).sort({ createdAt: -1 });
-      if (payment) {
-        const refundablePaise = Math.round(payment.amountPaise * 0.85); // 15% cancellation fee demo policy
-        refund = await Refund.create({
-          bookingId: booking._id,
-          paymentId: payment._id,
-          userId: booking.userId,
-          amountPaise: refundablePaise,
-          reason: req.body.reason,
-          status: 'requested',
-        });
-      }
-    }
-
-    await Notification.create({
-      userId: booking.userId,
-      title: `Booking ${booking.bookingReference} cancelled`,
-      message: wasPaid
-        ? 'Your cancellation is complete and a refund request has been initiated (85% demo policy).'
-        : 'Your pending reservation has been cancelled and inventory released.',
-      type: 'refund',
-      link: '/dashboard/bookings',
+    const result = await cancelBookingTransactionally({
+      bookingId: String(req.params.id),
+      actorUserId: req.auth!.userId,
+      isAdmin,
+      reason: req.body.reason,
     });
-
-    sendSuccess(res, { booking, refund }, { message: 'Booking cancelled successfully.' });
+    sendSuccess(res, result, { message: 'Booking cancelled successfully.' });
   } catch (err) {
     next(err);
   }
@@ -220,7 +166,7 @@ bookingsRouter.post(
       if (booking.paymentStatus === 'captured' || booking.status === 'confirmed') {
         throw Errors.conflict('This booking is already paid and confirmed.');
       }
-      if (booking.status === 'cancelled') {
+      if (['cancelled', 'refund_pending', 'refunded'].includes(booking.status)) {
         throw Errors.conflict('Cannot pay for a cancelled booking.');
       }
 
@@ -237,7 +183,7 @@ bookingsRouter.post(
 
       const order = await createPaymentOrder({
         bookingReference: booking.bookingReference,
-        amountPaise: booking.pricing.totalAmountPaise, // Strictly server-side total!
+        amountPaise: booking.pricing.totalAmountPaise,
       });
 
       const payment = await Payment.create({
@@ -273,7 +219,6 @@ bookingsRouter.post(
   }
 );
 
-// Demo checkout signed proof generator (strictly disabled when real Razorpay is active)
 bookingsRouter.post(
   '/payments/demo/authorize',
   authenticate,
@@ -298,91 +243,28 @@ bookingsRouter.post(
 bookingsRouter.post('/payments/verify', authenticate, validate({ body: paymentVerifySchema }), async (req, res, next) => {
   try {
     const { bookingId, providerOrderId, providerPaymentId, providerSignature, simulateOutcome } = req.body;
-    const payment = await Payment.findOne({ bookingId, providerOrderId, userId: req.auth!.userId });
-    if (!payment) throw Errors.notFound('Payment order not found.');
-
-    // Idempotent check
-    if (payment.status === 'captured') {
-      const booking = await Booking.findById(bookingId).lean();
-      sendSuccess(res, { payment, booking }, { message: 'Payment already verified.' });
-      return;
-    }
-
-    const booking = await Booking.findById(bookingId);
-    if (!booking) throw Errors.notFound('Booking not found.');
-
-    if (payment.provider === 'demo' && simulateOutcome === 'failure') {
-      payment.status = 'failed';
-      payment.failureReason = 'Simulated payment decline in demo mode';
-      await payment.save();
-      booking.paymentStatus = 'failed';
-      booking.status = 'failed';
-      await booking.save();
-      await releaseBookingInventory(booking);
-      sendSuccess(res, { payment, booking }, { message: 'Payment marked as failed (demo simulation).' });
-      return;
-    }
-
-    const valid = verifyPaymentSignature({
-      provider: payment.provider,
+    const result = await confirmPaymentAndBooking({
+      bookingId,
+      userId: req.auth!.userId,
       providerOrderId,
       providerPaymentId,
       providerSignature,
+      simulateOutcome,
     });
 
-    if (!valid) {
-      payment.status = 'failed';
-      payment.failureReason = 'Invalid cryptographic payment signature';
-      await payment.save();
-      throw Errors.badRequest('Payment signature verification failed.');
-    }
+    const msg = result.alreadyCaptured
+      ? 'Payment already verified.'
+      : result.booking.status === 'failed'
+        ? 'Payment marked as failed (demo simulation).'
+        : 'Payment verified and booking confirmed!';
 
-    // Atomic state transition prevents concurrent duplicate capture notifications
-    const capturedPayment = await Payment.findOneAndUpdate(
-      { _id: payment._id, status: { $ne: 'captured' } },
-      {
-        $set: {
-          providerPaymentId,
-          providerSignature,
-          status: 'captured',
-          verifiedAt: new Date(),
-        },
-      },
-      { new: true }
-    );
-
-    if (!capturedPayment) {
-      const existingBooking = await Booking.findById(bookingId).lean();
-      sendSuccess(res, { payment, booking: existingBooking }, { message: 'Payment already verified.' });
-      return;
-    }
-
-    booking.paymentStatus = 'captured';
-    booking.status = 'confirmed';
-    booking.confirmedAt = new Date();
-    await booking.save();
-
-    await Notification.create({
-      userId: booking.userId,
-      title: `Booking confirmed · ${booking.bookingReference}`,
-      message: `${booking.itemSnapshot.title} is confirmed (${booking.itemSnapshot.isDemoInventory ? 'DEMO mode' : 'Verified'}).`,
-      type: 'payment',
-      link: '/dashboard/bookings',
-    });
-
-    await sendTransactionalEmail({
-      to: booking.contactEmail,
-      subject: `Yatra Mitra Booking ${booking.bookingReference} Confirmed`,
-      html: `<p>Your booking <strong>${booking.bookingReference}</strong> (${booking.itemSnapshot.title}) has been confirmed.</p>`,
-    });
-
-    sendSuccess(res, { payment, booking }, { message: 'Payment verified and booking confirmed!' });
+    sendSuccess(res, { payment: result.payment, booking: result.booking }, { message: msg });
   } catch (err) {
     next(err);
   }
 });
 
-// Razorpay webhook endpoint (HMAC validated, idempotent)
+// Razorpay webhook endpoint (HMAC validated, idempotent, uses shared transactional confirmPaymentAndBooking)
 bookingsRouter.post('/payments/webhooks/razorpay', async (req, res, next) => {
   try {
     const signature = String(req.headers['x-razorpay-signature'] ?? '');
@@ -411,18 +293,12 @@ bookingsRouter.post('/payments/webhooks/razorpay', async (req, res, next) => {
     const orderId = req.body?.payload?.payment?.entity?.order_id as string | undefined;
     const payId = req.body?.payload?.payment?.entity?.id as string | undefined;
 
-    if (event === 'payment.captured' && orderId) {
-      const payment = await Payment.findOne({ providerOrderId: orderId });
-      if (payment && payment.status !== 'captured') {
-        payment.status = 'captured';
-        payment.providerPaymentId = payId;
-        payment.verifiedAt = new Date();
-        await payment.save();
-        await Booking.updateOne(
-          { _id: payment.bookingId },
-          { $set: { paymentStatus: 'captured', status: 'confirmed', confirmedAt: new Date() } }
-        );
-      }
+    if (event === 'payment.captured' && orderId && payId) {
+      await confirmPaymentAndBooking({
+        providerOrderId: orderId,
+        providerPaymentId: payId,
+        skipSignatureCheck: true,
+      });
     }
 
     res.status(200).json({ received: true });
@@ -436,6 +312,7 @@ bookingsRouter.get('/payments', authenticate, async (req, res, next) => {
     const payments = await Payment.find({ userId: req.auth!.userId })
       .populate('bookingId', 'bookingReference itemSnapshot.title status')
       .sort({ createdAt: -1 })
+      .limit(50)
       .lean();
     sendSuccess(res, payments);
   } catch (err) {
@@ -448,6 +325,7 @@ bookingsRouter.get('/refunds', authenticate, async (req, res, next) => {
     const refunds = await Refund.find({ userId: req.auth!.userId })
       .populate('bookingId', 'bookingReference itemSnapshot.title')
       .sort({ createdAt: -1 })
+      .limit(50)
       .lean();
     sendSuccess(res, refunds);
   } catch (err) {

@@ -7,6 +7,7 @@ import {
   rupeesToPaise,
   updateSupportTicketSchema,
 } from '@yatra-mitra/shared';
+import { runInTransaction } from '../config/db.js';
 import { authenticate, authorize } from '../middleware/auth.js';
 import { recordAuditLog } from '../middleware/audit.js';
 import { validate, validateObjectId } from '../middleware/validate.js';
@@ -35,28 +36,146 @@ import { buildPaginationMeta, csvCell, escapeRegex, sendSuccess } from '../utils
 
 export const adminRouter = Router();
 
-const DISALLOWED_INVENTORY_FIELDS = new Set([
-  '_id',
-  '__v',
-  'createdAt',
-  'updatedAt',
-  'bookedUnitsByDate',
-  'reservedDates',
-]);
+const INVENTORY_SCHEMAS: Record<string, z.ZodObject<z.ZodRawShape>> = {
+  destinations: z
+    .object({
+      slug: z.string().trim().min(2).max(80),
+      name: z.string().trim().min(2).max(100),
+      state: z.string().trim().min(2).max(80),
+      country: z.string().trim().max(80).default('India'),
+      region: z.string().trim().min(2).max(80),
+      tagline: z.string().trim().min(5).max(200),
+      description: z.string().trim().min(10).max(2000),
+      imageUrl: z.string().trim().min(1),
+      vibes: z.array(z.string()).default([]),
+      isPopular: z.boolean().default(false),
+      bestTimeToVisit: z.string().trim().min(2).max(80),
+      idealDurationDays: z.number().int().min(1).max(21),
+      startingBudgetPaise: z.number().int().min(0),
+      averageDailyCostPaise: z.number().int().min(0),
+      coordinates: z.object({ lat: z.number(), lng: z.number() }),
+      isActive: z.boolean().default(true),
+    })
+    .strict(),
+  flights: z
+    .object({
+      flightNumber: z.string().trim().min(2).max(20),
+      airline: z.string().trim().min(2).max(80),
+      airlineCode: z.string().trim().min(2).max(10),
+      originCode: z.string().trim().min(2).max(10),
+      originCity: z.string().trim().min(2).max(80),
+      destinationCode: z.string().trim().min(2).max(10),
+      destinationCity: z.string().trim().min(2).max(80),
+      departureTime: z.string().trim().min(4).max(10),
+      arrivalTime: z.string().trim().min(4).max(10),
+      durationMinutes: z.number().int().min(15),
+      stops: z.number().int().min(0).default(0),
+      isActive: z.boolean().default(true),
+    })
+    .strict(),
+  hotels: z
+    .object({
+      slug: z.string().trim().min(2).max(100),
+      name: z.string().trim().min(2).max(120),
+      destinationSlug: z.string().trim().min(2).max(80),
+      city: z.string().trim().min(2).max(80),
+      state: z.string().trim().min(2).max(80),
+      address: z.string().trim().min(4).max(200),
+      propertyType: z.enum(['hotel', 'resort', 'boutique', 'homestay', 'heritage', 'hostel']).default('hotel'),
+      starRating: z.number().int().min(1).max(5),
+      description: z.string().trim().min(10).max(2000),
+      images: z.array(z.string()).min(1),
+      amenities: z.array(z.string()).default([]),
+      cancellationPolicy: z.string().trim().min(5).max(300),
+      coordinates: z.object({ lat: z.number(), lng: z.number() }),
+      startingPricePaise: z.number().int().min(0),
+      isActive: z.boolean().default(true),
+    })
+    .strict(),
+  trains: z
+    .object({
+      trainNumber: z.string().trim().min(3).max(20),
+      trainName: z.string().trim().min(2).max(100),
+      originCode: z.string().trim().min(2).max(10),
+      originCity: z.string().trim().min(2).max(80),
+      destinationCode: z.string().trim().min(2).max(10),
+      destinationCity: z.string().trim().min(2).max(80),
+      departureTime: z.string().trim().min(4).max(10),
+      arrivalTime: z.string().trim().min(4).max(10),
+      durationMinutes: z.number().int().min(15),
+      isActive: z.boolean().default(true),
+    })
+    .strict(),
+  buses: z
+    .object({
+      operatorName: z.string().trim().min(2).max(100),
+      busName: z.string().trim().min(2).max(100),
+      busNumber: z.string().trim().min(3).max(30),
+      originCity: z.string().trim().min(2).max(80),
+      destinationCity: z.string().trim().min(2).max(80),
+      departureTime: z.string().trim().min(4).max(10),
+      arrivalTime: z.string().trim().min(4).max(10),
+      durationMinutes: z.number().int().min(15),
+      isAC: z.boolean().default(true),
+      busType: z.enum(['sleeper', 'seater', 'semi_sleeper']),
+      farePaise: z.number().int().min(0),
+      cancellationPolicy: z.string().trim().min(5).max(300),
+      isActive: z.boolean().default(true),
+    })
+    .strict(),
+  cabs: z
+    .object({
+      vehicleType: z.enum(['mini', 'sedan', 'suv', 'premium']),
+      modelName: z.string().trim().min(2).max(100),
+      seats: z.number().int().min(2).max(12),
+      baseFarePaise: z.number().int().min(0),
+      perKmRatePaise: z.number().int().min(0),
+      isActive: z.boolean().default(true),
+    })
+    .strict(),
+  packages: z
+    .object({
+      slug: z.string().trim().min(2).max(100),
+      title: z.string().trim().min(3).max(140),
+      destinationSlug: z.string().trim().min(2).max(80),
+      destinationName: z.string().trim().min(2).max(100),
+      state: z.string().trim().min(2).max(80),
+      durationDays: z.number().int().min(1),
+      durationNights: z.number().int().min(0),
+      imageUrl: z.string().trim().min(1),
+      hotelDetails: z.string().trim().min(4).max(300),
+      transportDetails: z.string().trim().min(4).max(300),
+      cancellationPolicy: z.string().trim().min(4).max(300),
+      pricePerPersonPaise: z.number().int().min(0),
+      availableSlots: z.number().int().min(0).default(20),
+      isActive: z.boolean().default(true),
+    })
+    .strict(),
+  coupons: z
+    .object({
+      code: z.string().trim().toUpperCase().min(3).max(24),
+      title: z.string().trim().min(3).max(100),
+      description: z.string().trim().max(300).optional(),
+      discountType: z.enum(['percentage', 'flat']),
+      discountValue: z.number().int().positive(),
+      minBookingPaise: z.number().int().min(0).default(0),
+      usageLimit: z.number().int().min(1).default(1000),
+      validFrom: z.coerce.date(),
+      validUntil: z.coerce.date(),
+      isActive: z.boolean().default(true),
+    })
+    .strict(),
+};
 
-function sanitizeInventoryPayload(raw: unknown): Record<string, unknown> {
-  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
-    throw Errors.badRequest('Inventory payload must be a JSON object.');
-  }
-  const clean: Record<string, unknown> = {};
-  for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
-    if (DISALLOWED_INVENTORY_FIELDS.has(k) || k.startsWith('$')) continue;
-    clean[k] = v;
-  }
-  if (Object.keys(clean).length === 0) {
+function validateInventoryPayload(entity: string, raw: unknown, isPartial: boolean): Record<string, unknown> {
+  const schema = INVENTORY_SCHEMAS[entity];
+  if (!schema) throw Errors.badRequest(`Unsupported inventory entity: ${entity}`);
+  const effective = isPartial ? schema.partial() : schema;
+  const parsed = effective.parse(raw);
+  if (Object.keys(parsed).length === 0) {
     throw Errors.badRequest('Inventory payload cannot be empty.');
   }
-  return clean;
+  return parsed;
 }
 
 const contentUpdateSchema = z.object({
@@ -339,24 +458,36 @@ adminRouter.patch(
   validate({ body: z.object({ status: z.enum(['processing', 'completed', 'rejected']) }) }),
   async (req, res, next) => {
     try {
-      const refund = await Refund.findById(req.params.id);
-      if (!refund) throw Errors.notFound('Refund not found.');
-      refund.status = req.body.status;
-      refund.processedBy = req.auth!.userId as never;
-      refund.processedAt = new Date();
-      if (req.body.status === 'completed') {
-        refund.providerRefundId = `rfnd_demo_${Date.now().toString(36)}`;
-        await Booking.updateOne({ _id: refund.bookingId }, { $set: { status: 'refunded', refundStatus: 'completed' } });
-        await Payment.updateOne({ _id: refund.paymentId }, { $set: { status: 'refunded' } });
-      }
-      await refund.save();
+      const refund = await runInTransaction(async (session) => {
+        const doc = await Refund.findById(req.params.id).session(session);
+        if (!doc) throw Errors.notFound('Refund not found.');
+        if (doc.status === 'completed' || doc.status === 'rejected') {
+          throw Errors.conflict(`Refund is already finalized (${doc.status}).`);
+        }
 
-      await Notification.create({
-        userId: refund.userId,
-        title: `Refund update: ${req.body.status.toUpperCase()}`,
-        message: `Your refund of ₹${Math.round(refund.amountPaise / 100).toLocaleString('en-IN')} is now ${req.body.status}.`,
-        type: 'refund',
-        link: '/dashboard/payments',
+        doc.status = req.body.status;
+        doc.processedBy = req.auth!.userId as never;
+        doc.processedAt = new Date();
+        if (req.body.status === 'completed') {
+          doc.providerRefundId = `rfnd_demo_${Date.now().toString(36)}`;
+          await Booking.updateOne({ _id: doc.bookingId }, { $set: { status: 'refunded', refundStatus: 'completed' } }, { session });
+          await Payment.updateOne({ _id: doc.paymentId }, { $set: { status: 'refunded' } }, { session });
+        }
+        await doc.save({ session });
+
+        await Notification.create(
+          [
+            {
+              userId: doc.userId,
+              title: `Refund update: ${req.body.status.toUpperCase()}`,
+              message: `Your refund of ₹${Math.round(doc.amountPaise / 100).toLocaleString('en-IN')} is now ${req.body.status}.`,
+              type: 'refund',
+              link: '/dashboard/payments',
+            },
+          ],
+          { session }
+        );
+        return doc;
       });
 
       await recordAuditLog({
@@ -543,16 +674,17 @@ adminRouter.get('/inventory/:entity', async (req, res, next) => {
 
 adminRouter.post('/inventory/:entity', async (req, res, next) => {
   try {
-    const ModelRef = ENTITY_MODELS[req.params.entity];
-    if (!ModelRef) throw Errors.badRequest(`Unsupported inventory entity: ${req.params.entity}`);
-    const payload = sanitizeInventoryPayload(req.body);
+    const entity = String(req.params.entity);
+    const ModelRef = ENTITY_MODELS[entity];
+    if (!ModelRef) throw Errors.badRequest(`Unsupported inventory entity: ${entity}`);
+    const payload = validateInventoryPayload(entity, req.body, false);
     const doc = await ModelRef.create(payload);
     await recordAuditLog({
       req,
-      action: `ADMIN_CREATE_${req.params.entity.toUpperCase()}`,
-      entityType: req.params.entity,
+      action: `ADMIN_CREATE_${entity.toUpperCase()}`,
+      entityType: entity,
       entityId: String(doc._id),
-      summary: `Created ${req.params.entity} record`,
+      summary: `Created ${entity} record`,
     });
     sendSuccess(res, doc, { statusCode: 201 });
   } catch (err) {
@@ -566,7 +698,7 @@ adminRouter.patch('/inventory/:entity/:id', validateObjectId('id'), async (req, 
     const id = String(req.params.id);
     const ModelRef = ENTITY_MODELS[entity];
     if (!ModelRef) throw Errors.badRequest(`Unsupported inventory entity: ${entity}`);
-    const payload = sanitizeInventoryPayload(req.body);
+    const payload = validateInventoryPayload(entity, req.body, true);
     const doc = await ModelRef.findByIdAndUpdate(id, { $set: payload }, { new: true, runValidators: true });
     if (!doc) throw Errors.notFound('Record not found.');
     await recordAuditLog({

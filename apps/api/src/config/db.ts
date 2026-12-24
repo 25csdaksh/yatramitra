@@ -1,4 +1,4 @@
-import mongoose from 'mongoose';
+import mongoose, { type ClientSession } from 'mongoose';
 import { env } from './env.js';
 import { logger } from './logger.js';
 
@@ -24,6 +24,33 @@ export async function pingDatabase(): Promise<boolean> {
     return true;
   } catch {
     return false;
+  }
+}
+
+export async function supportsTransactions(): Promise<boolean> {
+  try {
+    if (mongoose.connection.readyState !== 1 || !mongoose.connection.db) return false;
+    const hello = await mongoose.connection.db.admin().command({ hello: 1 });
+    return Boolean(hello?.setName);
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Executes a multi-document operation inside a MongoDB ACID transaction using `session.withTransaction()`.
+ * Automatically aborts and rolls back on any thrown error.
+ */
+export async function runInTransaction<T>(fn: (session: ClientSession) => Promise<T>): Promise<T> {
+  const session = await mongoose.startSession();
+  try {
+    let result!: T;
+    await session.withTransaction(async () => {
+      result = await fn(session);
+    });
+    return result;
+  } finally {
+    await session.endSession();
   }
 }
 
@@ -58,20 +85,19 @@ export async function connectDatabase(): Promise<void> {
     (env.NODE_ENV !== 'production' && (env.USE_MEMORY_DB || !env.MONGODB_URI));
 
   if (shouldUseMemory) {
-    logger.info('Starting in-memory MongoDB server for local development/testing...');
-    const { MongoMemoryServer } = await import('mongodb-memory-server');
-    memoryServer = await MongoMemoryServer.create({
-      instance: {
-        dbName: 'yatra_mitra',
-      },
+    logger.info('Starting in-memory MongoDB Replica Set for local development/testing...');
+    const { MongoMemoryReplSet } = await import('mongodb-memory-server');
+    const replSet = await MongoMemoryReplSet.create({
+      replSet: { count: 1, dbName: 'yatra_mitra', storageEngine: 'wiredTiger' },
     });
-    const uri = memoryServer.getUri();
+    memoryServer = replSet;
+    const uri = replSet.getUri();
     await mongoose.connect(uri, {
       dbName: 'yatra_mitra',
       autoIndex: true,
     });
     isUsingMemoryDb = true;
-    logger.warn('Connected to in-memory MongoDB (ephemeral demo data; configure MONGODB_URI for MongoDB Atlas).');
+    logger.warn('Connected to in-memory MongoDB Replica Set (ephemeral demo data; configure MONGODB_URI for MongoDB Atlas).');
     return;
   }
 

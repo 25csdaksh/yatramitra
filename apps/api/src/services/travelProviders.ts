@@ -172,12 +172,26 @@ export async function getHotelRoomsWithAvailability(hotelId: string, checkIn?: s
   });
 }
 
+export function parseStrictCalendarDate(dateStr: string): Date | null {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateStr);
+  if (!match) return null;
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  if (month < 1 || month > 12 || day < 1 || day > 31) return null;
+  const d = new Date(Date.UTC(year, month - 1, day));
+  if (d.getUTCFullYear() !== year || d.getUTCMonth() !== month - 1 || d.getUTCDate() !== day) {
+    return null;
+  }
+  return d;
+}
+
 export function getDateRangeKeys(checkIn?: string, checkOut?: string): string[] {
   if (!checkIn) return [];
-  const start = new Date(checkIn);
-  if (Number.isNaN(start.getTime())) return [];
-  const end = checkOut ? new Date(checkOut) : new Date(start.getTime() + 86400000);
-  if (Number.isNaN(end.getTime()) || end <= start) {
+  const start = parseStrictCalendarDate(checkIn.slice(0, 10));
+  if (!start) return [];
+  const end = checkOut ? parseStrictCalendarDate(checkOut.slice(0, 10)) : new Date(start.getTime() + 86400000);
+  if (!end || end <= start) {
     return [start.toISOString().slice(0, 10)];
   }
   const keys: string[] = [];
