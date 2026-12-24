@@ -59,10 +59,12 @@ export function DestinationsPage() {
   });
 
   const updateParam = (key: string, val: string) => {
-    const next = new URLSearchParams(searchParams);
-    if (val) next.set(key, val);
-    else next.delete(key);
-    setSearchParams(next);
+    setSearchParams((prev) => {
+      const next = new URLSearchParams(prev);
+      if (val) next.set(key, val);
+      else next.delete(key);
+      return next;
+    });
   };
 
   return (

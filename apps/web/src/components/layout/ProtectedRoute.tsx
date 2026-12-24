@@ -11,10 +11,10 @@ export function ProtectedRoute({
   children: ReactNode;
   roles?: UserRole[];
 }) {
-  const { user, isAuthenticated, isLoading } = useAuth();
+  const { user, isAuthenticated, isLoading, isLoggingOut } = useAuth();
   const location = useLocation();
 
-  if (isLoading) {
+  if (isLoading || isLoggingOut) {
     return (
       <div className="ym-container py-16 space-y-4">
         <Skeleton className="h-10 w-64" />

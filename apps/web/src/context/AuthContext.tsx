@@ -12,6 +12,7 @@ import { apiRequest, setCsrfToken } from '../lib/api';
 interface AuthContextValue {
   user: AuthUser | null;
   isLoading: boolean;
+  isLoggingOut: boolean;
   isAuthenticated: boolean;
   language: Language;
   t: TranslationStrings;
@@ -29,6 +30,7 @@ const LANG_KEY = 'ym_lang';
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<AuthUser | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+  const [isLoggingOut, setIsLoggingOut] = useState(false);
   const [language, setLanguageState] = useState<Language>(() => {
     try {
       const saved = localStorage.getItem(LANG_KEY);
@@ -93,6 +95,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const logout = useCallback(async () => {
+    setIsLoggingOut(true);
     try {
       await apiRequest('/auth/logout', { method: 'POST', skipAuthRefresh: true });
     } catch {
@@ -100,6 +103,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     } finally {
       setUser(null);
       setCsrfToken(null);
+      setTimeout(() => setIsLoggingOut(false), 50);
     }
   }, []);
 
@@ -108,6 +112,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       value={{
         user,
         isLoading,
+        isLoggingOut,
         isAuthenticated: Boolean(user),
         language,
         t: TRANSLATIONS[language],

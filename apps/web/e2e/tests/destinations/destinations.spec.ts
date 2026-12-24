@@ -7,8 +7,9 @@ test.describe('Destinations Discovery E2E', () => {
   }) => {
     await destinationsPage.goto();
 
-    // Verify all destination images loaded properly
+    // Wait for destinations query to render cards, then verify all images loaded properly
     const imgs = page.locator('main img');
+    await expect(imgs.first()).toBeVisible();
     const count = await imgs.count();
     expect(count).toBeGreaterThanOrEqual(6);
     for (let i = 0; i < Math.min(count, 6); i++) {
