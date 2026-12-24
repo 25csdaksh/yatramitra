@@ -117,38 +117,38 @@ export default function FlightsPage() {
         </div>
 
         <form onSubmit={runSearch} className="grid gap-3 sm:grid-cols-2 lg:grid-cols-12 items-end">
-          <div className="lg:col-span-2">
-            <label className="text-[11px] font-semibold uppercase text-ink-muted block mb-1">From</label>
+          <label className="lg:col-span-2 block">
+            <span className="text-[11px] font-semibold uppercase text-ink-muted block mb-1">From</span>
             <Input list="airports-list" value={from} onChange={(e) => setFrom(e.target.value)} placeholder="DEL, AMD..." />
-          </div>
-          <div className="lg:col-span-2">
-            <label className="text-[11px] font-semibold uppercase text-ink-muted block mb-1">To</label>
+          </label>
+          <label className="lg:col-span-2 block">
+            <span className="text-[11px] font-semibold uppercase text-ink-muted block mb-1">To</span>
             <Input list="airports-list" value={to} onChange={(e) => setTo(e.target.value)} placeholder="GOI, SXR..." />
-          </div>
-          <div className="lg:col-span-2">
-            <label className="text-[11px] font-semibold uppercase text-ink-muted block mb-1">Departure</label>
+          </label>
+          <label className="lg:col-span-2 block">
+            <span className="text-[11px] font-semibold uppercase text-ink-muted block mb-1">Departure</span>
             <Input type="date" value={departureDate} onChange={(e) => setDepartureDate(e.target.value)} />
-          </div>
+          </label>
           {tripType === 'round_trip' && (
-            <div className="lg:col-span-2">
-              <label className="text-[11px] font-semibold uppercase text-ink-muted block mb-1">Return</label>
+            <label className="lg:col-span-2 block">
+              <span className="text-[11px] font-semibold uppercase text-ink-muted block mb-1">Return</span>
               <Input type="date" value={returnDate} onChange={(e) => setReturnDate(e.target.value)} />
-            </div>
+            </label>
           )}
           <div className="lg:col-span-2">
-            <label className="text-[11px] font-semibold uppercase text-ink-muted block mb-1">Travellers (A/C/I)</label>
+            <span className="text-[11px] font-semibold uppercase text-ink-muted block mb-1">Travellers (A/C/I)</span>
             <div className="grid grid-cols-3 gap-1">
-              <Input type="number" min={1} max={9} title="Adults" value={adults} onChange={(e) => setAdults(Math.max(1, Number(e.target.value)))} />
-              <Input type="number" min={0} max={9} title="Children" value={children} onChange={(e) => setChildren(Math.max(0, Number(e.target.value)))} />
-              <Input type="number" min={0} max={4} title="Infants" value={infants} onChange={(e) => setInfants(Math.max(0, Number(e.target.value)))} />
+              <Input type="number" aria-label="Adults" min={1} max={9} title="Adults" value={adults} onChange={(e) => setAdults(Math.max(1, Number(e.target.value)))} />
+              <Input type="number" aria-label="Children" min={0} max={9} title="Children" value={children} onChange={(e) => setChildren(Math.max(0, Number(e.target.value)))} />
+              <Input type="number" aria-label="Infants" min={0} max={4} title="Infants" value={infants} onChange={(e) => setInfants(Math.max(0, Number(e.target.value)))} />
             </div>
           </div>
-          <div className="lg:col-span-2">
-            <label className="text-[11px] font-semibold uppercase text-ink-muted block mb-1">Class</label>
+          <label className="lg:col-span-2 block">
+            <span className="text-[11px] font-semibold uppercase text-ink-muted block mb-1">Class</span>
             <Select value={travelClass} onChange={(e) => setTravelClass(e.target.value)}>
               {FLIGHT_CLASSES.map((c) => <option key={c} value={c}>{c.replace('_', ' ')}</option>)}
             </Select>
-          </div>
+          </label>
           <div className={tripType === 'round_trip' ? 'lg:col-span-12 flex justify-end' : 'lg:col-span-2'}>
             <Button type="submit" variant="accent" className="w-full h-[42px] lg:w-auto px-6">
               <Search className="h-4 w-4" /> Search Flights
@@ -168,8 +168,8 @@ export default function FlightsPage() {
             <input type="checkbox" checked={nonStopOnly} onChange={(e) => setNonStopOnly(e.target.checked)} className="accent-forest" />
             Non-stop flights only
           </label>
-          <div>
-            <label className="text-xs font-semibold text-ink-muted block mb-1">Airline</label>
+          <label className="block">
+            <span className="text-xs font-semibold text-ink-muted block mb-1">Airline</span>
             <Select value={airlineFilter} onChange={(e) => setAirlineFilter(e.target.value)}>
               <option value="">All Airlines</option>
               <option value="IndiGo">IndiGo</option>
@@ -178,9 +178,9 @@ export default function FlightsPage() {
               <option value="Air India Express">Air India Express</option>
               <option value="SpiceJet">SpiceJet</option>
             </Select>
-          </div>
-          <div>
-            <label className="text-xs font-semibold text-ink-muted block mb-1">Departure Slot</label>
+          </label>
+          <label className="block">
+            <span className="text-xs font-semibold text-ink-muted block mb-1">Departure Slot</span>
             <Select value={departureSlot} onChange={(e) => setDepartureSlot(e.target.value)}>
               <option value="">Any Time</option>
               <option value="early_morning">Early Morning (00–06)</option>
@@ -189,20 +189,20 @@ export default function FlightsPage() {
               <option value="evening">Evening (18–21)</option>
               <option value="night">Night (21–24)</option>
             </Select>
-          </div>
-          <div>
-            <label className="text-xs font-semibold text-ink-muted block mb-1">Max Base Fare (₹)</label>
+          </label>
+          <label className="block">
+            <span className="text-xs font-semibold text-ink-muted block mb-1">Max Base Fare (₹)</span>
             <Input type="number" value={maxPrice} onChange={(e) => setMaxPrice(e.target.value)} placeholder="e.g. 6000" />
-          </div>
-          <div>
-            <label className="text-xs font-semibold text-ink-muted block mb-1">Sort By</label>
+          </label>
+          <label className="block">
+            <span className="text-xs font-semibold text-ink-muted block mb-1">Sort By</span>
             <Select value={sort} onChange={(e) => setSort(e.target.value)}>
               <option value="">Lowest Price</option>
               <option value="duration">Shortest Duration</option>
               <option value="departure">Earliest Departure</option>
               <option value="price_desc">Highest Price</option>
             </Select>
-          </div>
+          </label>
           <Button variant="ghost" size="sm" onClick={() => { setNonStopOnly(false); setAirlineFilter(''); setDepartureSlot(''); setMaxPrice(''); setSort(''); setSp({}); }}>
             <RefreshCw className="h-3.5 w-3.5" /> Reset All
           </Button>

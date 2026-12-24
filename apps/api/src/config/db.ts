@@ -22,7 +22,7 @@ export async function connectDatabase(): Promise<void> {
   mongoose.set('strictQuery', true);
   mongoose.set('sanitizeFilter', false); // We perform explicit sanitization & Zod validation
 
-  const shouldUseMemory = env.USE_MEMORY_DB || (!env.MONGODB_URI && env.NODE_ENV !== 'production');
+  const shouldUseMemory = env.NODE_ENV === 'test' || env.USE_MEMORY_DB || (!env.MONGODB_URI && env.NODE_ENV !== 'production');
 
   if (shouldUseMemory) {
     logger.info('Starting in-memory MongoDB server for local development/testing...');

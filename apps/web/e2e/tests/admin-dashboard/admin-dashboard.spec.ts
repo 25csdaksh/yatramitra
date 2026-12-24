@@ -28,10 +28,10 @@ test.describe('Admin Dashboard E2E', () => {
     await expect(page.getByText(code)).toBeVisible();
 
     // Delete confirmation modal
-    await page.getByLabel(`Delete ${code}`).click();
+    await page.getByLabel('Delete E2E Test Coupon').click();
     await expect(page.getByRole('dialog')).toBeVisible();
     await page.getByRole('button', { name: /Delete Permanently/i }).click();
-    await expect(page.getByText(new RegExp(`Deleted "${code}"`, 'i'))).toBeVisible();
+    await expect(page.getByText(/Deleted "E2E Test Coupon"/i)).toBeVisible();
 
     // Audit Logs & Settings
     await adminDashboard.openSection('Audit Logs');

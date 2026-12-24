@@ -66,8 +66,8 @@ export function Navbar() {
   const handleLogout = async () => {
     setProfileOpen(false);
     setMobileOpen(false);
+    navigate('/', { replace: true });
     await logout();
-    navigate('/');
   };
 
   return (

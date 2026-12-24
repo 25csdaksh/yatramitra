@@ -286,7 +286,7 @@ export default function TripPlannerPage() {
               <span className="text-forest uppercase tracking-wider">Step {step} of 10</span>
               <span className="text-gold-dark">{STEP_LABELS[step - 1]}</span>
             </div>
-            <div className="h-2 rounded-full bg-muted overflow-hidden" role="progressbar" aria-valuenow={step} aria-valuemin={1} aria-valuemax={10}>
+            <div className="h-2 rounded-full bg-muted overflow-hidden" role="progressbar" aria-label="Trip planner wizard progress" aria-valuenow={step} aria-valuemin={1} aria-valuemax={10}>
               <div className="h-full bg-forest transition-all duration-300" style={{ width: `${step * 10}%` }} />
             </div>
             {/* Quick-jump dots */}

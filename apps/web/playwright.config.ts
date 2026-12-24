@@ -46,13 +46,13 @@ export default defineConfig({
       command: 'node e2e/scripts/start-e2e-api.mjs',
       url: 'http://localhost:5050/api/v1/health',
       reuseExistingServer: !process.env.CI,
-      timeout: 60_000,
+      timeout: 180_000,
     },
     {
       command: 'node e2e/scripts/start-e2e-web.mjs',
       url: 'http://localhost:5175',
       reuseExistingServer: !process.env.CI,
-      timeout: 60_000,
+      timeout: 180_000,
     },
   ],
 });

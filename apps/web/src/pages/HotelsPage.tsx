@@ -101,26 +101,26 @@ export function HotelsPage() {
 
       <Card className="p-5">
         <form onSubmit={handleSearch} className="grid gap-3 sm:grid-cols-2 lg:grid-cols-12 items-end">
-          <div className="lg:col-span-4">
-            <label className="text-[11px] font-semibold uppercase text-ink-muted block mb-1">Destination</label>
+          <label className="lg:col-span-4 block">
+            <span className="text-[11px] font-semibold uppercase text-ink-muted block mb-1">Destination</span>
             <Input value={destination} onChange={(e) => setDestination(e.target.value)} placeholder="Goa, Manali, Udaipur, Jaipur..." />
-          </div>
-          <div className="lg:col-span-2">
-            <label className="text-[11px] font-semibold uppercase text-ink-muted block mb-1">Check-in</label>
+          </label>
+          <label className="lg:col-span-2 block">
+            <span className="text-[11px] font-semibold uppercase text-ink-muted block mb-1">Check-in</span>
             <Input type="date" value={checkIn} onChange={(e) => setCheckIn(e.target.value)} />
-          </div>
-          <div className="lg:col-span-2">
-            <label className="text-[11px] font-semibold uppercase text-ink-muted block mb-1">Check-out</label>
+          </label>
+          <label className="lg:col-span-2 block">
+            <span className="text-[11px] font-semibold uppercase text-ink-muted block mb-1">Check-out</span>
             <Input type="date" value={checkOut} onChange={(e) => setCheckOut(e.target.value)} />
-          </div>
-          <div className="lg:col-span-1">
-            <label className="text-[11px] font-semibold uppercase text-ink-muted block mb-1">Rooms</label>
+          </label>
+          <label className="lg:col-span-1 block">
+            <span className="text-[11px] font-semibold uppercase text-ink-muted block mb-1">Rooms</span>
             <Input type="number" min={1} max={10} value={rooms} onChange={(e) => setRooms(Math.max(1, Number(e.target.value)))} />
-          </div>
-          <div className="lg:col-span-1">
-            <label className="text-[11px] font-semibold uppercase text-ink-muted block mb-1">Adults</label>
+          </label>
+          <label className="lg:col-span-1 block">
+            <span className="text-[11px] font-semibold uppercase text-ink-muted block mb-1">Adults</span>
             <Input type="number" min={1} max={20} value={adults} onChange={(e) => setAdults(Math.max(1, Number(e.target.value)))} />
-          </div>
+          </label>
           <div className="lg:col-span-2">
             <Button type="submit" variant="accent" className="w-full h-[42px]"><Search className="h-4 w-4" /> Search Stays</Button>
           </div>
@@ -130,21 +130,21 @@ export function HotelsPage() {
       <div className="grid gap-6 lg:grid-cols-12">
         <Card className="lg:col-span-3 p-5 space-y-4 h-fit">
           <h3 className="font-heading font-semibold text-forest">Filters</h3>
-          <div>
-            <label className="text-xs font-semibold text-ink-muted block mb-1">Max Price / Night (₹)</label>
+          <label className="block">
+            <span className="text-xs font-semibold text-ink-muted block mb-1">Max Price / Night (₹)</span>
             <Input type="number" value={maxPrice} onChange={(e) => setMaxPrice(e.target.value)} placeholder="e.g. 6000" />
-          </div>
-          <div>
-            <label className="text-xs font-semibold text-ink-muted block mb-1">Star Rating</label>
+          </label>
+          <label className="block">
+            <span className="text-xs font-semibold text-ink-muted block mb-1">Star Rating</span>
             <Select value={starRating} onChange={(e) => setStarRating(e.target.value)}>
               <option value="">Any Stars</option>
               <option value="5">5 Star</option>
               <option value="4">4 Star & up</option>
               <option value="3">3 Star & up</option>
             </Select>
-          </div>
-          <div>
-            <label className="text-xs font-semibold text-ink-muted block mb-1">Property Type</label>
+          </label>
+          <label className="block">
+            <span className="text-xs font-semibold text-ink-muted block mb-1">Property Type</span>
             <Select value={propertyType} onChange={(e) => setPropertyType(e.target.value)}>
               <option value="">All Types</option>
               <option value="hotel">Hotel</option>
@@ -154,17 +154,17 @@ export function HotelsPage() {
               <option value="homestay">Homestay</option>
               <option value="hostel">Wellness Hostel</option>
             </Select>
-          </div>
-          <div>
-            <label className="text-xs font-semibold text-ink-muted block mb-1">Guest Rating</label>
+          </label>
+          <label className="block">
+            <span className="text-xs font-semibold text-ink-muted block mb-1">Guest Rating</span>
             <Select value={minGuestRating} onChange={(e) => setMinGuestRating(e.target.value)}>
               <option value="">Any</option>
               <option value="4.8">4.8+ Exceptional</option>
               <option value="4.5">4.5+ Excellent</option>
             </Select>
-          </div>
-          <div>
-            <label className="text-xs font-semibold text-ink-muted block mb-1">Amenity</label>
+          </label>
+          <label className="block">
+            <span className="text-xs font-semibold text-ink-muted block mb-1">Amenity</span>
             <Select value={amenity} onChange={(e) => setAmenity(e.target.value)}>
               <option value="">Any Amenity</option>
               <option value="Breakfast">Breakfast Included</option>
@@ -173,16 +173,16 @@ export function HotelsPage() {
               <option value="Mountain View">Mountain View</option>
               <option value="Swimming Pool">Swimming Pool</option>
             </Select>
-          </div>
-          <div>
-            <label className="text-xs font-semibold text-ink-muted block mb-1">Sort</label>
+          </label>
+          <label className="block">
+            <span className="text-xs font-semibold text-ink-muted block mb-1">Sort</span>
             <Select value={sort} onChange={(e) => setSort(e.target.value)}>
               <option value="">Top Rated</option>
               <option value="price_asc">Price: Low to High</option>
               <option value="price_desc">Price: High to Low</option>
               <option value="distance">Closest to Centre</option>
             </Select>
-          </div>
+          </label>
         </Card>
 
         <div className="lg:col-span-9 space-y-4">

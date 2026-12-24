@@ -274,30 +274,32 @@ export default function HomePage() {
 
           {/* Dynamic Category Search Interface */}
           <Card className="p-4 sm:p-6 bg-white/98 border-border shadow-xl max-w-6xl">
-            <div className="flex flex-wrap items-center gap-1.5 pb-4 border-b border-border" role="tablist" aria-label="Travel search category">
-              {SEARCH_TABS.map(({ id, label, icon: Icon }) => (
-                <button
-                  key={id}
-                  role="tab"
-                  aria-selected={activeTab === id}
-                  type="button"
-                  onClick={() => {
-                    setActiveTab(id);
-                    setSearchError('');
-                  }}
-                  className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold transition cursor-pointer ${
-                    activeTab === id
-                      ? 'bg-forest text-white shadow-sm'
-                      : 'text-ink-muted hover:bg-cream hover:text-forest'
-                  }`}
-                >
-                  <Icon className="h-4 w-4" />
-                  {label}
-                </button>
-              ))}
+            <div className="flex flex-wrap items-center justify-between gap-2 pb-4 border-b border-border">
+              <div className="flex flex-wrap items-center gap-1.5" role="tablist" aria-label="Travel search category">
+                {SEARCH_TABS.map(({ id, label, icon: Icon }) => (
+                  <button
+                    key={id}
+                    role="tab"
+                    aria-selected={activeTab === id}
+                    type="button"
+                    onClick={() => {
+                      setActiveTab(id);
+                      setSearchError('');
+                    }}
+                    className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold transition cursor-pointer ${
+                      activeTab === id
+                        ? 'bg-forest text-white shadow-sm'
+                        : 'text-ink-muted hover:bg-cream hover:text-forest'
+                    }`}
+                  >
+                    <Icon className="h-4 w-4" />
+                    {label}
+                  </button>
+                ))}
+              </div>
               <Link
                 to="/packages"
-                className="ml-auto hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold text-forest hover:bg-cream"
+                className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold text-forest hover:bg-cream"
               >
                 <Palmtree className="h-3.5 w-3.5 text-gold-dark" />
                 Browse Packages →
@@ -313,125 +315,125 @@ export default function HomePage() {
             <form onSubmit={handleHeroSearch} className="pt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-12 items-end">
               {activeTab === 'flights' && (
                 <>
-                  <div className="lg:col-span-2">
-                    <label className="block text-[11px] font-semibold uppercase tracking-wide text-ink-muted mb-1">From</label>
+                  <label className="lg:col-span-2 block">
+                    <span className="block text-[11px] font-semibold uppercase tracking-wide text-ink-muted mb-1">From</span>
                     <Input value={fromCity} onChange={(e) => setFromCity(e.target.value)} placeholder="DEL, AMD, BOM..." />
-                  </div>
-                  <div className="lg:col-span-2">
-                    <label className="block text-[11px] font-semibold uppercase tracking-wide text-ink-muted mb-1">To</label>
+                  </label>
+                  <label className="lg:col-span-2 block">
+                    <span className="block text-[11px] font-semibold uppercase tracking-wide text-ink-muted mb-1">To</span>
                     <Input value={toCity} onChange={(e) => setToCity(e.target.value)} placeholder="GOI, SXR, COK..." />
-                  </div>
-                  <div className="lg:col-span-2">
-                    <label className="block text-[11px] font-semibold uppercase tracking-wide text-ink-muted mb-1">Departure</label>
+                  </label>
+                  <label className="lg:col-span-2 block">
+                    <span className="block text-[11px] font-semibold uppercase tracking-wide text-ink-muted mb-1">Departure</span>
                     <Input type="date" value={departureDate} onChange={(e) => setDepartureDate(e.target.value)} />
-                  </div>
-                  <div className="lg:col-span-2">
-                    <label className="block text-[11px] font-semibold uppercase tracking-wide text-ink-muted mb-1">Return (Optional)</label>
+                  </label>
+                  <label className="lg:col-span-2 block">
+                    <span className="block text-[11px] font-semibold uppercase tracking-wide text-ink-muted mb-1">Return (Optional)</span>
                     <Input type="date" value={returnDate} onChange={(e) => setReturnDate(e.target.value)} />
-                  </div>
-                  <div className="lg:col-span-1">
-                    <label className="block text-[11px] font-semibold uppercase tracking-wide text-ink-muted mb-1">Pax</label>
+                  </label>
+                  <label className="lg:col-span-1 block">
+                    <span className="block text-[11px] font-semibold uppercase tracking-wide text-ink-muted mb-1">Pax</span>
                     <Input type="number" min={1} max={9} value={travellers} onChange={(e) => setTravellers(Math.max(1, Number(e.target.value) || 1))} />
-                  </div>
-                  <div className="lg:col-span-1">
-                    <label className="block text-[11px] font-semibold uppercase tracking-wide text-ink-muted mb-1">Class</label>
+                  </label>
+                  <label className="lg:col-span-1 block">
+                    <span className="block text-[11px] font-semibold uppercase tracking-wide text-ink-muted mb-1">Class</span>
                     <Select value={flightClass} onChange={(e) => setFlightClass(e.target.value)}>
                       {FLIGHT_CLASSES.map((c) => <option key={c} value={c}>{c.replace('_', ' ')}</option>)}
                     </Select>
-                  </div>
+                  </label>
                 </>
               )}
 
               {activeTab === 'hotels' && (
                 <>
-                  <div className="lg:col-span-4">
-                    <label className="block text-[11px] font-semibold uppercase tracking-wide text-ink-muted mb-1">Destination</label>
+                  <label className="lg:col-span-4 block">
+                    <span className="block text-[11px] font-semibold uppercase tracking-wide text-ink-muted mb-1">Destination</span>
                     <Input value={hotelDest} onChange={(e) => setHotelDest(e.target.value)} placeholder="Goa, Manali, Udaipur, Jaipur..." />
-                  </div>
-                  <div className="lg:col-span-2">
-                    <label className="block text-[11px] font-semibold uppercase tracking-wide text-ink-muted mb-1">Check-in</label>
+                  </label>
+                  <label className="lg:col-span-2 block">
+                    <span className="block text-[11px] font-semibold uppercase tracking-wide text-ink-muted mb-1">Check-in</span>
                     <Input type="date" value={checkIn} onChange={(e) => setCheckIn(e.target.value)} />
-                  </div>
-                  <div className="lg:col-span-2">
-                    <label className="block text-[11px] font-semibold uppercase tracking-wide text-ink-muted mb-1">Check-out</label>
+                  </label>
+                  <label className="lg:col-span-2 block">
+                    <span className="block text-[11px] font-semibold uppercase tracking-wide text-ink-muted mb-1">Check-out</span>
                     <Input type="date" value={checkOut} onChange={(e) => setCheckOut(e.target.value)} />
-                  </div>
-                  <div className="lg:col-span-1">
-                    <label className="block text-[11px] font-semibold uppercase tracking-wide text-ink-muted mb-1">Rooms</label>
+                  </label>
+                  <label className="lg:col-span-1 block">
+                    <span className="block text-[11px] font-semibold uppercase tracking-wide text-ink-muted mb-1">Rooms</span>
                     <Input type="number" min={1} max={10} value={rooms} onChange={(e) => setRooms(Math.max(1, Number(e.target.value) || 1))} />
-                  </div>
-                  <div className="lg:col-span-1">
-                    <label className="block text-[11px] font-semibold uppercase tracking-wide text-ink-muted mb-1">Guests</label>
+                  </label>
+                  <label className="lg:col-span-1 block">
+                    <span className="block text-[11px] font-semibold uppercase tracking-wide text-ink-muted mb-1">Guests</span>
                     <Input type="number" min={1} max={20} value={guests} onChange={(e) => setGuests(Math.max(1, Number(e.target.value) || 1))} />
-                  </div>
+                  </label>
                 </>
               )}
 
               {activeTab === 'trains' && (
                 <>
-                  <div className="lg:col-span-3">
-                    <label className="block text-[11px] font-semibold uppercase tracking-wide text-ink-muted mb-1">Source Station</label>
+                  <label className="lg:col-span-3 block">
+                    <span className="block text-[11px] font-semibold uppercase tracking-wide text-ink-muted mb-1">Source Station</span>
                     <Input value={fromCity} onChange={(e) => setFromCity(e.target.value)} placeholder="MMCT, NDLS, ADI..." />
-                  </div>
-                  <div className="lg:col-span-3">
-                    <label className="block text-[11px] font-semibold uppercase tracking-wide text-ink-muted mb-1">Destination Station</label>
+                  </label>
+                  <label className="lg:col-span-3 block">
+                    <span className="block text-[11px] font-semibold uppercase tracking-wide text-ink-muted mb-1">Destination Station</span>
                     <Input value={toCity} onChange={(e) => setToCity(e.target.value)} placeholder="MAO, JP, UDZ..." />
-                  </div>
-                  <div className="lg:col-span-2">
-                    <label className="block text-[11px] font-semibold uppercase tracking-wide text-ink-muted mb-1">Journey Date</label>
+                  </label>
+                  <label className="lg:col-span-2 block">
+                    <span className="block text-[11px] font-semibold uppercase tracking-wide text-ink-muted mb-1">Journey Date</span>
                     <Input type="date" value={departureDate} onChange={(e) => setDepartureDate(e.target.value)} />
-                  </div>
-                  <div className="lg:col-span-2">
-                    <label className="block text-[11px] font-semibold uppercase tracking-wide text-ink-muted mb-1">Class</label>
+                  </label>
+                  <label className="lg:col-span-2 block">
+                    <span className="block text-[11px] font-semibold uppercase tracking-wide text-ink-muted mb-1">Class</span>
                     <Select value={trainClass} onChange={(e) => setTrainClass(e.target.value)}>
                       <option value="">All Classes</option>
                       {TRAIN_CLASSES.map((c) => <option key={c} value={c}>{c}</option>)}
                     </Select>
-                  </div>
+                  </label>
                 </>
               )}
 
               {activeTab === 'buses' && (
                 <>
-                  <div className="lg:col-span-4">
-                    <label className="block text-[11px] font-semibold uppercase tracking-wide text-ink-muted mb-1">From City</label>
+                  <label className="lg:col-span-4 block">
+                    <span className="block text-[11px] font-semibold uppercase tracking-wide text-ink-muted mb-1">From City</span>
                     <Input value={fromCity} onChange={(e) => setFromCity(e.target.value)} placeholder="Ahmedabad, Mumbai, Delhi..." />
-                  </div>
-                  <div className="lg:col-span-4">
-                    <label className="block text-[11px] font-semibold uppercase tracking-wide text-ink-muted mb-1">To City</label>
+                  </label>
+                  <label className="lg:col-span-4 block">
+                    <span className="block text-[11px] font-semibold uppercase tracking-wide text-ink-muted mb-1">To City</span>
                     <Input value={toCity} onChange={(e) => setToCity(e.target.value)} placeholder="Udaipur, Goa, Manali..." />
-                  </div>
-                  <div className="lg:col-span-2">
-                    <label className="block text-[11px] font-semibold uppercase tracking-wide text-ink-muted mb-1">Journey Date</label>
+                  </label>
+                  <label className="lg:col-span-2 block">
+                    <span className="block text-[11px] font-semibold uppercase tracking-wide text-ink-muted mb-1">Journey Date</span>
                     <Input type="date" value={departureDate} onChange={(e) => setDepartureDate(e.target.value)} />
-                  </div>
+                  </label>
                 </>
               )}
 
               {activeTab === 'cabs' && (
                 <>
-                  <div className="lg:col-span-2">
-                    <label className="block text-[11px] font-semibold uppercase tracking-wide text-ink-muted mb-1">Pickup</label>
+                  <label className="lg:col-span-2 block">
+                    <span className="block text-[11px] font-semibold uppercase tracking-wide text-ink-muted mb-1">Pickup</span>
                     <Input value={fromCity} onChange={(e) => setFromCity(e.target.value)} placeholder="Ahmedabad" />
-                  </div>
-                  <div className="lg:col-span-2">
-                    <label className="block text-[11px] font-semibold uppercase tracking-wide text-ink-muted mb-1">Destination</label>
+                  </label>
+                  <label className="lg:col-span-2 block">
+                    <span className="block text-[11px] font-semibold uppercase tracking-wide text-ink-muted mb-1">Destination</span>
                     <Input value={toCity} onChange={(e) => setToCity(e.target.value)} placeholder="Udaipur" />
-                  </div>
-                  <div className="lg:col-span-2">
-                    <label className="block text-[11px] font-semibold uppercase tracking-wide text-ink-muted mb-1">Date</label>
+                  </label>
+                  <label className="lg:col-span-2 block">
+                    <span className="block text-[11px] font-semibold uppercase tracking-wide text-ink-muted mb-1">Date</span>
                     <Input type="date" value={departureDate} onChange={(e) => setDepartureDate(e.target.value)} />
-                  </div>
-                  <div className="lg:col-span-2">
-                    <label className="block text-[11px] font-semibold uppercase tracking-wide text-ink-muted mb-1">Time</label>
+                  </label>
+                  <label className="lg:col-span-2 block">
+                    <span className="block text-[11px] font-semibold uppercase tracking-wide text-ink-muted mb-1">Time</span>
                     <Input type="time" value={cabTime} onChange={(e) => setCabTime(e.target.value)} />
-                  </div>
-                  <div className="lg:col-span-2">
-                    <label className="block text-[11px] font-semibold uppercase tracking-wide text-ink-muted mb-1">Trip Type</label>
+                  </label>
+                  <label className="lg:col-span-2 block">
+                    <span className="block text-[11px] font-semibold uppercase tracking-wide text-ink-muted mb-1">Trip Type</span>
                     <Select value={cabTripType} onChange={(e) => setCabTripType(e.target.value)}>
                       {CAB_TRIP_TYPES.map((ct) => <option key={ct} value={ct}>{ct.replace(/_/g, ' ')}</option>)}
                     </Select>
-                  </div>
+                  </label>
                 </>
               )}
 
@@ -707,8 +709,8 @@ export default function HomePage() {
       <section className="ym-container py-10">
         <div className="rounded-3xl bg-forest text-white p-8 sm:p-12 grid gap-8 lg:grid-cols-12 items-center">
           <div className="lg:col-span-7 space-y-4">
-            <Badge tone="gold" className="bg-gold text-forest-dark border-0">
-              <Sparkles className="h-3.5 w-3.5" />
+            <Badge tone="cream" className="bg-cream text-forest border-0 font-semibold">
+              <Sparkles className="h-3.5 w-3.5 text-gold-dark" />
               10-Step Guided Wizard
             </Badge>
             <h2 className="font-heading text-3xl sm:text-4xl font-bold leading-tight">{t.sections.plannerTitle}</h2>
@@ -728,7 +730,7 @@ export default function HomePage() {
             </div>
           </div>
           <div className="lg:col-span-5 bg-white/10 border border-white/15 rounded-2xl p-6 space-y-3">
-            <p className="text-xs uppercase tracking-wider text-gold font-semibold">Sample ₹15,000 Split (Illustrative)</p>
+            <p className="text-xs uppercase tracking-wider text-cream font-semibold">Sample ₹15,000 Split (Illustrative)</p>
             {[
               ['Transport', '₹3,000', 20],
               ['Accommodation', '₹4,200', 28],
@@ -799,7 +801,7 @@ export default function HomePage() {
             <p className="text-sm text-ink-muted">Seasonal route notes, off-peak destination ideas, and honest coupon drops. No spam.</p>
           </div>
           <form onSubmit={handleNewsletter} className="w-full md:w-auto flex flex-col sm:flex-row gap-2.5">
-            <Input type="email" required value={newsletterEmail} onChange={(e) => setNewsletterEmail(e.target.value)} placeholder="you@example.com" className="sm:w-72" />
+            <Input type="email" aria-label="Email address for travel alerts" required value={newsletterEmail} onChange={(e) => setNewsletterEmail(e.target.value)} placeholder="you@example.com" className="sm:w-72" />
             <Button type="submit" variant="primary" loading={newsletterStatus === 'loading'}>Subscribe</Button>
           </form>
         </Card>

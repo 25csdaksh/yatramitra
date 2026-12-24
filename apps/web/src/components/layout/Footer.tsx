@@ -45,9 +45,9 @@ export function Footer() {
 
         <div className="space-y-3">
           <h4 className="font-heading font-semibold text-white mb-3 text-sm uppercase tracking-wider">Transparency</h4>
-          <div className="rounded-xl border border-white/15 bg-white/5 p-3.5 text-xs text-cream/80 space-y-2">
-            <p className="flex items-center gap-2 font-semibold text-gold">
-              <ShieldCheck className="h-4 w-4" />
+          <div className="rounded-xl border border-white/15 bg-white/5 p-3.5 text-xs text-cream/90 space-y-2">
+            <p className="flex items-center gap-2 font-semibold text-cream">
+              <ShieldCheck className="h-4 w-4 text-gold" />
               Demo Mode Disclosure
             </p>
             <p className="leading-relaxed">

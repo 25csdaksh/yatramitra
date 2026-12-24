@@ -43,6 +43,7 @@ test.describe('Complete Booking Journeys E2E', () => {
     await hotelPage.bookFirstRoom();
 
     await checkoutPage.fillPassenger(0, 'Aarav Desai', 30, 'male');
+    await checkoutPage.fillPassenger(1, 'Diya Desai', 28, 'female');
     await checkoutPage.reserveAndProceed();
     await checkoutPage.completeDemoPayment('success');
 

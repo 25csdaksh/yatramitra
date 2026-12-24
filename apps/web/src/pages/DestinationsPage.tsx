@@ -32,14 +32,16 @@ export function DestinationsPage() {
   const sort = searchParams.get('sort') ?? '';
 
   useEffect(() => {
-    const current = searchParams.get('search') ?? '';
-    if (debouncedSearch !== current) {
-      const next = new URLSearchParams(searchParams);
-      if (debouncedSearch.trim()) next.set('search', debouncedSearch.trim());
+    setSearchParams((prev) => {
+      const current = prev.get('search') ?? '';
+      const trimmed = debouncedSearch.trim();
+      if (trimmed === current) return prev;
+      const next = new URLSearchParams(prev);
+      if (trimmed) next.set('search', trimmed);
       else next.delete('search');
-      setSearchParams(next, { replace: true });
-    }
-  }, [debouncedSearch, searchParams, setSearchParams]);
+      return next;
+    }, { replace: true });
+  }, [debouncedSearch, setSearchParams]);
 
   const { data, isLoading, error } = useQuery({
     queryKey: ['destinations', 'list', searchParams.toString()],

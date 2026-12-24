@@ -20,7 +20,7 @@ test.describe('Homepage & Navigation E2E', () => {
 
     await homePage.selectSearchTab('Cabs');
     await expect(page.getByText('Trip Type')).toBeVisible();
-    await expect(page.getByText('Time')).toBeVisible();
+    await expect(page.getByText('Time', { exact: true })).toBeVisible();
 
     // Invalid date validation on Hotels (checkOut <= checkIn)
     await homePage.selectSearchTab('Hotels');
